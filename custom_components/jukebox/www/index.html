@@ -218,9 +218,12 @@
 <script>
 (function(){
   "use strict";
-  const VERSION = "1.8.0";
+  const VERSION = "1.8.1";
   const $ = id => document.getElementById(id);
   const ls = { get(k,d){ try{ const v=localStorage.getItem(k); return v==null?d:JSON.parse(v); }catch(e){ return d; } }, set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} } };
+  // append() skriver "null" hvis man giver den null – derfor springes tomme ting over
+  const _append=Element.prototype.append;
+  Element.prototype.append=function(...k){ return _append.apply(this, k.filter(x=>x!=null && x!==false)); };
   function el(tag, attrs, ...kids){
     const e=document.createElement(tag);
     if(attrs) for(const [k,v] of Object.entries(attrs)){

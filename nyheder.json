@@ -1,5 +1,11 @@
 [
   {
+    "version": "1.8.1",
+    "nyt": [
+      "Rettet: der stod “null” i minispilleren, når musikken spillede på telefonen"
+    ]
+  },
+  {
     "version": "1.8.0",
     "nyt": [
       "⏹ Stop alle – stopper musikken på alle højttalere med ét tryk (i minispilleren, den store afspiller og under 🔊)"
