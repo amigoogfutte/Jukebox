@@ -51,6 +51,8 @@
   .fv .ft .a{ color:var(--muted); font-size:13px; }
   .fv mark{ background:none; color:var(--acc2); font-weight:700; }
   .fv.alle{ color:var(--acc2); justify-content:center; font-weight:600; }
+  #castKnap{ position:relative; }
+  #castKnap.prik::after{ content:""; position:absolute; top:6px; right:6px; width:9px; height:9px; border-radius:50%; background:var(--acc); box-shadow:0 0 0 2px var(--bg); }
   #castKnap.on{ background:var(--acc); border-color:var(--acc); }
   @media (max-width:380px){ .logo{ font-size:17px; } }
   .ikonknap{ background:var(--panel); border:1px solid var(--line); border-radius:12px; width:40px; height:40px; cursor:pointer; font-size:18px; flex:none; }
@@ -218,7 +220,7 @@
 <script>
 (function(){
   "use strict";
-  const VERSION = "1.8.1";
+  const VERSION = "1.9.0";
   const $ = id => document.getElementById(id);
   const ls = { get(k,d){ try{ const v=localStorage.getItem(k); return v==null?d:JSON.parse(v); }catch(e){ return d; } }, set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} } };
   // append() skriver "null" hvis man giver den null – derfor springes tomme ting over
@@ -598,7 +600,10 @@
   // ================= AFSPILNING =================
   // Køen: hvilke numre, hvor langt vi er, blandet/gentag. Udgang: denne enhed (null) eller en højttaler.
   let sp = Object.assign({koe:[], orig:null, i:0, pos:0, gentag:"ingen", bland:false, kilde:null}, ls.get("jb_spil",{}));
-  let udgang = ls.get("jb_udgang", null);   // {id, navn}
+  // Appen starter altid med at spille på den enhed, man sidder med. Højttalere vælges med 🔊.
+  let udgang = null;   // {id, navn, med}
+  let hoejttalereSpiller = 0;   // højttalere Jukebox spiller på lige nu (fra andre enheder eller tidligere)
+  ls.set("jb_udgang", null);
   let castSt = null;                          // seneste status fra højttaleren
   const lyd = new Audio(); lyd.preload="auto";
   // iPhone tillader kun lyd, der startes direkte af et tryk. Afspilleren "låses op" med et lille stykke stilhed,
@@ -752,7 +757,7 @@
       const vl=enheder.filter(e=>valgt.has(e.id)); if(!vl.length) return;
       skiftUdgang({id:vl[0].id, navn: vl.length>1? vl.map(e=>e.navn).join(" + ") : vl[0].navn, med:vl.slice(1).map(e=>({id:e.id,navn:e.navn}))}, efter);
     };
-    dialog("🔊 Afspil på", udgang? valg("⏹","Stop alle højttalere",()=>{ lukDialog(); stopAlle(); },"Stopper musikken på alle højttalere Jukebox spiller på") : null,
+    dialog("🔊 Afspil på", (udgang||hoejttalereSpiller)? valg("⏹","Stop alle højttalere",()=>{ lukDialog(); stopAlle(); },"Stopper musikken på alle højttalere Jukebox spiller på") : null,
       valg("📱","Denne enhed",()=>skiftUdgang(null,efter),"Telefonen eller computeren her",!udgang),
       el("h3",null,"Højttalere – vælg én eller flere"), liste, hint, el("div",{class:"knapper",style:{padding:"12px 0 0"}},knap));
     try{ const r=await api("/api/jukebox/hoejttalere"); const j=await r.json(); enheder=j.enheder||[]; tegn(); }
@@ -784,12 +789,16 @@
 
   // ---------- ⏹ stop alt ----------
   async function stopAlle(){
+    // Husk hvor langt sangen var nået, så ▶ fortsætter herfra – på denne enhed
+    const pos=posNu();
     lyd.pause();
     let antal=0;
     try{ const r=await post("/api/jukebox/cast/stopalle",{}); const j=await r.json(); if(!r.ok) throw new Error(j.message); antal=j.stoppet||0; }
     catch(e){ toast(e.message||"Kunne ikke stoppe højttalerne"); }
-    if(castSt){ castSt.state="idle"; castSt.aktiv=false; }
     clearTimeout(castT);
+    udgang=null; castSt=null; hoejttalereSpiller=0; ls.set("jb_udgang",null);
+    sp.pos=pos||0; gemSp();
+    if(!erStilhed() && lyd.getAttribute("src")){ lyd.removeAttribute("src"); lyd.load(); }
     tegnAlt();
     toast(antal? "⏹ Stoppet på "+antal+(antal===1?" højttaler":" højttalere") : "⏹ Stoppet");
   }
@@ -1117,7 +1126,8 @@
   $("logo").onclick=()=>{ rydSoeg(); gaaTil(""); window.scrollTo(0,0); };
   $("indstKnap").onclick=()=>aabnIndst();
   $("castKnap").onclick=()=>vaelgUdgang();
-  function tegnCastKnap(){ const b=$("castKnap"); b.classList.toggle("on",!!udgang); b.title = udgang? "Spiller på "+udgang.navn : "Afspil på højttaler"; }
+  function tegnCastKnap(){ const b=$("castKnap"); b.classList.toggle("on",!!udgang); b.classList.toggle("prik",!udgang && hoejttalereSpiller>0);
+    b.title = udgang? "Spiller på "+udgang.navn : hoejttalereSpiller? "Der spilles på højttalere – tryk for at stoppe" : "Afspil på højttaler"; }
   // ---------- søgeforslag mens man skriver ----------
   let soegT=null, fValg=-1, fHandlinger=[];
   function point(tekst, hel, ord){ if(tekst.startsWith(hel)) return 0; if((" "+tekst).includes(" "+hel)) return 1; if(ord.every(o=>(" "+tekst).includes(" "+o))) return 2; return 3; }
@@ -1259,7 +1269,11 @@
   }
   async function hentAktivHoejttaler(){
     try{ const r=await api("/api/jukebox/hoejttalere"); if(!r.ok) return; const j=await r.json();
-      const a=(j.aktive||[]).find(x=>x.aktiv) ;
+      // Spiller Jukebox allerede på højttalere, overtages de ikke – appen bruger denne enhed.
+      // 🔊-knappen får en prik, og under 🔊 kan de stoppes.
+      hoejttalereSpiller=(j.aktive||[]).filter(x=>x.aktiv && x.state==="playing").reduce((n,x)=>n+1+((x.med||[]).length),0);
+      tegnCastKnap();
+      const a=null;
       if(a){ const med=(a.med||[]).map(m=>({id:m.id,navn:m.navn})); udgang={id:a.id,navn:[a.navn,...med.map(m=>m.navn)].join(" + "),med}; ls.set("jb_udgang",udgang); castSt=a; if(a.koe){ sp.koe=a.koe; sp.i=a.i; gemSp(); } tegnAlt(); planCast(2000); }
       else if(udgang){ const fandtes=j.enheder.find(x=>x.id===udgang.id); if(!fandtes){ udgang=null; ls.set("jb_udgang",null); tegnAlt(); } else planCast(500); }
     }catch(e){}

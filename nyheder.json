@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.9.0",
+    "nyt": [
+      "Appen starter altid med at spille på den enhed, du sidder med",
+      "⏹ Stop alle skifter tilbage til denne enhed – ▶ fortsætter sangen her",
+      "Prik på 🔊, hvis der stadig spilles på højttalere"
+    ]
+  },
+  {
     "version": "1.8.1",
     "nyt": [
       "Rettet: der stod “null” i minispilleren, når musikken spillede på telefonen"
