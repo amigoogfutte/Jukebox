@@ -215,7 +215,7 @@
 <script>
 (function(){
   "use strict";
-  const VERSION = "1.1.0";
+  const VERSION = "1.2.0";
   const $ = id => document.getElementById(id);
   const ls = { get(k,d){ try{ const v=localStorage.getItem(k); return v==null?d:JSON.parse(v); }catch(e){ return d; } }, set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} } };
   function el(tag, attrs, ...kids){
@@ -375,8 +375,8 @@
   function visHjem(m){
     const rod=M[bib.rod];
     const add=x=>{ if(x) m.append(x); };
-    add(raekke("🕘 Senest afspillet", senesteMapper().slice(0,20).map(mappeKort), ()=>gaaTil("#senest")));
-    add(raekke("🆕 Nyligt tilføjet", albumListe().sort((a,b)=>b.t-a.t).slice(0,24).map(mappeKort), ()=>gaaTil("#nye")));
+    add(raekke("🕘 Senest afspillet", senesteMapper().slice(0,20).map(x=>mappeKort(x)), ()=>gaaTil("#senest")));
+    add(raekke("🆕 Nyligt tilføjet", albumListe().sort((a,b)=>b.t-a.t).slice(0,24).map(x=>mappeKort(x)), ()=>gaaTil("#nye")));
     const pls=playlister.map(plKort); pls.push(nyPlKort());
     add(raekke("🎶 Playlister", pls, ()=>gaaTil("#pl")));
     if(rod){
@@ -399,12 +399,12 @@
       nyeste? null : el("select",{onchange:e=>{ sort=e.target.value; ls.set("jb_sort",sort); render(); }},
         [["navn","Navn A–Å"],["kunstner","Kunstner"],["nyeste","Nyeste på NAS'en"]].map(([v,t])=>el("option",{value:v,selected:sort===v},t)))));
     if(nyeste) l=l.slice(0,120);
-    m.append(el("div",{class:"gitter"},l.map(mappeKort)));
+    m.append(el("div",{class:"gitter"},l.map(x=>mappeKort(x))));
   }
   function visSenest(m){
     const l=senesteMapper();
     m.append(el("div",{class:"sortering"},el("h1",null,"Senest afspillet"), l.length? el("button",{class:"btn lille",type:"button",onclick:()=>{ ls.set("jb_senest",[]); render(); }},"Ryd"):null));
-    m.append(l.length? el("div",{class:"gitter"},l.map(mappeKort)) : el("div",{class:"tom"},"Du har ikke spillet noget endnu."));
+    m.append(l.length? el("div",{class:"gitter"},l.map(x=>mappeKort(x))) : el("div",{class:"tom"},"Du har ikke spillet noget endnu."));
   }
   function visSoeg(m){
     const ord=fold(q).split(/\s+/).filter(Boolean);
@@ -806,7 +806,8 @@
     if(ss.tags) indhold.push(el("p",{class:"muted"},`Læser tags … ${ss.tagsFaerdig} af ${ss.tagsIalt}`));
     if(ss.covers && ss.coversIalt) indhold.push(el("p",{class:"muted"},`Finder covers … ${ss.coversFaerdig} af ${ss.coversIalt}`));
     indhold.push(el("div",{class:"knapper",style:{padding:"12px 0 0"}},
-      el("button",{class:"btn lille",type:"button",disabled:ss.scanner||ss.tags,onclick:async()=>{ await post("/api/jukebox/scan",{}); toast("Gennemgår NAS'en …"); lukDialog(); setTimeout(opdater,1500); }},"🔄 Scan NAS'en igen")));
+      el("button",{class:"btn lille",type:"button",disabled:ss.scanner||ss.tags,onclick:async()=>{ await post("/api/jukebox/scan",{}); toast("Gennemgår NAS'en …"); lukDialog(); setTimeout(opdater,1500); }},"🔄 Scan NAS'en igen"),
+      el("button",{class:"btn lille",type:"button",onclick:soegOpdatering},"⬆️ Søg efter opdateringer")));
     if(s.admin){
       const sti=el("input",{type:"text",value:s.sti||"",list:"stiforslag"});
       const dl=el("datalist",{id:"stiforslag"},(s.forslag||[]).map(f=>el("option",{value:f})));
@@ -832,6 +833,61 @@
     indhold.push(el("h3",null,"📱 På telefonen"),el("p",{class:"muted"},"Åbn ",el("code",null,location.origin+"/jukebox-start")," i Safari → Del → Føj til hjemmeskærm. Musikken spiller videre med skærmen slukket."));
     indhold.push(el("p",{class:"muted",style:{marginTop:"16px"}},"Jukebox "+VERSION+(s.version&&s.version!==VERSION?" (serveren: "+s.version+")":"")+(mig?" · logget ind som "+mig.navn:"")));
     dialog("Indstillinger", ...indhold);
+  }
+
+  // ================= OPDATERINGER =================
+  const vTal = v => String(v||"0").replace(/^v/,"").split(".").map(x=>parseInt(x,10)||0);
+  const nyere = (a,b) => { const x=vTal(a), y=vTal(b); for(let i=0;i<Math.max(x.length,y.length);i++){ if((x[i]||0)!==(y[i]||0)) return (x[i]||0)>(y[i]||0); } return false; };
+  let vistOpd=false, genstartT=null;
+  function nyhedsListe(nyheder, fra){
+    const l=(nyheder||[]).filter(d=>nyere(d.version, fra));
+    return l.map(d=>el("div",null, el("h3",null,"Version "+d.version), el("ul",{style:{margin:"4px 0",paddingLeft:"20px",color:"var(--muted)",fontSize:"14px"}},(d.nyt||[]).map(t=>el("li",null,t)))));
+  }
+  function tjekOpdatering(tvungen){
+    if(!status) return;
+    if(!$("dialog").classList.contains("hidden") && !tvungen) return;
+    // 1) Serveren er allerede opdateret, men telefonen viser den gamle app
+    if(status.version && nyere(status.version, VERSION)){
+      if(vistOpd && !tvungen) return; vistOpd=true;
+      const o=status.opdatering||{};
+      dialog("🎉 Jukebox er opdateret", el("p",{class:"muted"},"Version "+status.version+" er installeret. Genindlæs for at bruge den."),
+        ...nyhedsListe(o.nyheder, VERSION),
+        el("div",{class:"knapper",style:{padding:"12px 0 0"}}, el("button",{class:"btn primaer",type:"button",onclick:genindlaes},"Genindlæs nu"), el("button",{class:"btn",type:"button",onclick:lukDialog},"Senere")));
+      return;
+    }
+    // 2) Der ligger en nyere version på GitHub
+    const o=status.opdatering;
+    if(!o || !o.ny) { if(tvungen) toast("Du har den nyeste version ("+VERSION+")"); return; }
+    if(!tvungen && (vistOpd || ls.get("jb_afvist",null)===o.seneste)) return;
+    vistOpd=true;
+    const knapper=el("div",{class:"knapper",style:{padding:"12px 0 0"}});
+    if(o.kanInstallere) knapper.append(el("button",{class:"btn primaer",type:"button",onclick:installer},"⬇️ Installer og genstart"));
+    knapper.append(el("button",{class:"btn",type:"button",onclick:()=>{ ls.set("jb_afvist",o.seneste); lukDialog(); }},"Senere"));
+    dialog("✨ Ny version af Jukebox",
+      el("p",{class:"muted"},"Version "+o.seneste+" er klar (du har "+(o.installeret||VERSION)+")."),
+      ...nyhedsListe(o.nyheder, o.installeret||VERSION),
+      o.kanInstallere? el("p",{class:"muted"},"Home Assistant genstarter bagefter – det tager 1–3 minutter, og musik på højttalerne stopper imens.")
+        : el("p",{class:"muted"},"Bed en administrator om at installere den (Markedspladsen i Home Assistant)."),
+      knapper);
+  }
+  function genindlaes(){
+    const r=()=>location.reload();
+    if("serviceWorker" in navigator) navigator.serviceWorker.getRegistration().then(g=>g? g.update().finally(r) : r()).catch(r); else r();
+  }
+  async function installer(){
+    dialog("⬇️ Installerer …", el("p",{class:"muted"},"Henter den nye version og genstarter Home Assistant. Siden genindlæses af sig selv, når den er klar."), el("div",{class:"progress"},el("i",{style:{width:"30%"}})));
+    try{ const r=await post("/api/jukebox/opdatering",{handling:"installer"}); const j=await r.json(); if(!r.ok) throw new Error(j.message); }
+    catch(e){ dialog("Opdateringen fejlede", el("p",{class:"muted"},e.message||String(e)), el("p",{class:"muted"},"Du kan installere den i Home Assistant under Markedspladsen → Jukebox.")); return; }
+    const start=Date.now();
+    clearInterval(genstartT);
+    genstartT=setInterval(async()=>{
+      try{ const r=await api("/api/jukebox/status"); if(r.ok){ const j=await r.json(); if(nyere(j.version, VERSION) || j.version===((status.opdatering||{}).seneste)){ clearInterval(genstartT); genindlaes(); } } }catch(e){}
+      if(Date.now()-start>6*60000){ clearInterval(genstartT); dialog("Det tager lang tid", el("p",{class:"muted"},"Home Assistant er ikke kommet tilbage endnu. Prøv at genindlæse siden om lidt."), el("button",{class:"btn primaer",type:"button",onclick:genindlaes},"Genindlæs")); }
+    },5000);
+  }
+  async function soegOpdatering(){
+    try{ const r=await post("/api/jukebox/opdatering",{handling:"tjek"}); const j=await r.json(); if(!r.ok) throw new Error(j.message); status.opdatering=Object.assign(j,{kanInstallere:j.kanInstallere&&status.admin});
+      lukDialog(); if(j.fejl && !j.ny) toast(j.fejl); else tjekOpdatering(true); }catch(e){ toast(e.message||"Kunne ikke tjekke"); }
   }
 
   // ================= NAVIGATION =================
@@ -979,6 +1035,7 @@
       if(!travlt && forrigeTravlt) await hentBib();
       forrigeTravlt=travlt;
       await hentPl();
+      tjekOpdatering();
       visBar("");
     }catch(e){
       if(e.login) visLogin();

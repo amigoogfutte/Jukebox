@@ -1,0 +1,5 @@
+[
+  {"version": "1.2.0", "nyt": ["Popup når der er en ny version af Jukebox – med knap til at installere og genstarte", "Knap under ⚙️ til at søge efter opdateringer"]},
+  {"version": "1.1.0", "nyt": ["Sæt flueben ved album og sange i søgningen og føj dem samlet til en playliste", "Opret en ny playliste direkte når du tilføjer", "Sange kommer ikke på samme playliste to gange"]},
+  {"version": "1.0.0", "nyt": ["Første udgave af Jukebox"]}
+]

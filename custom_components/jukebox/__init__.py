@@ -31,7 +31,7 @@ from homeassistant.core import CoreState, HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.event import async_track_time_interval
 
-from . import cast as cast_mod, coverart, scanner
+from . import cast as cast_mod, coverart, opdatering as opd_mod, scanner
 from .const import APP_URL, DOMAIN, PANEL_URL_PATH, SCAN_HVER_TIME, STI_FORSLAG, STORAGE_DIR, UDELUK_STANDARD, VERSION
 
 _LOGGER = logging.getLogger(__name__)
@@ -530,6 +530,11 @@ class StatusView(_View):
               "album": album, "medCover": med_cover, "scannet": self.jb.scannet, "sti": mapper["sti"],
               "stiFindes": mapper["findes"], "udeluk": self.jb.indst.get("udeluk") or [],
               "netcovers": self.jb.indst.get("netcovers", True), "admin": admin, "etag": self.jb.etag()}
+        opd = self.hass.data[DOMAIN].get("opd")
+        if opd:
+            ud["opdatering"] = opd.til_appen()
+            if not admin:
+                ud["opdatering"]["kanInstallere"] = False
         if admin:
             ud["forslag"] = mapper["forslag"]
         return self.json(ud)
@@ -640,6 +645,24 @@ class PlaylisterView(_View):
         return self.json(ud)
 
 
+class OpdateringView(_View):
+    url = "/api/jukebox/opdatering"
+    name = "api:jukebox:opdatering"
+
+    async def post(self, request: web.Request) -> web.Response:
+        obj = await _json(request) or {}
+        opd = self.hass.data[DOMAIN]["opd"]
+        if obj.get("handling") == "installer":
+            if not request["hass_user"].is_admin:
+                return self.json_message("Kun administratorer kan installere opdateringer", 403)
+            fejl = await opd.installer()
+            if fejl:
+                return self.json_message(fejl, 500)
+            return self.json({"ok": True, "genstarter": True})
+        await opd.tjek()
+        return self.json(opd.til_appen())
+
+
 class MigView(_View):
     url = "/api/jukebox/mig"
     name = "api:jukebox:mig"
@@ -670,10 +693,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         data["jb"] = jb
         styring = cast_mod.CastStyring(hass, jb)
         data["cast"] = styring
+        data["opd"] = opd_mod.Opdatering(hass)
         # HTTP-ruter kan ikke fjernes igen, så de registreres kun én gang pr. opstart.
         await hass.http.async_register_static_paths([StaticPathConfig(APP_URL, str(WWW), False)])
         for view in (BibliotekView(hass, jb), StatusView(hass, jb), IndstillingerView(hass, jb), ScanView(hass, jb),
-                     AfspilView(hass, jb), LydView(hass, jb), CoverView(jb), PlaylisterView(hass, jb), MigView(hass, jb),
+                     AfspilView(hass, jb), LydView(hass, jb), CoverView(jb), PlaylisterView(hass, jb), MigView(hass, jb), OpdateringView(hass, jb),
                      AppRedirectView(), *cast_mod.views(hass, jb, styring, _View)):
             hass.http.register_view(view)
 
@@ -690,6 +714,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     async def _start(_=None) -> None:
         hass.async_create_background_task(jb.opdater(), "jukebox_opdater")
+        hass.async_create_background_task(data["opd"].tjek(), "jukebox_tjek_opdatering")
 
     if hass.state is CoreState.running:
         await _start()
