@@ -31,7 +31,7 @@ from homeassistant.core import CoreState, HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.event import async_track_time_interval
 
-from . import cast as cast_mod, coverart, konverter, opdatering as opd_mod, scanner
+from . import coverart, hoejttaler as cast_mod, konverter, opdatering as opd_mod, scanner
 from .const import APP_URL, DOMAIN, PANEL_URL_PATH, SCAN_HVER_TIME, STI_FORSLAG, STORAGE_DIR, UDELUK_STANDARD, VERSION
 
 _LOGGER = logging.getLogger(__name__)

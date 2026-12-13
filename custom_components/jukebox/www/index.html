@@ -218,7 +218,7 @@
 <script>
 (function(){
   "use strict";
-  const VERSION = "1.5.0";
+  const VERSION = "1.5.1";
   const $ = id => document.getElementById(id);
   const ls = { get(k,d){ try{ const v=localStorage.getItem(k); return v==null?d:JSON.parse(v); }catch(e){ return d; } }, set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} } };
   function el(tag, attrs, ...kids){
@@ -491,6 +491,17 @@
     d.append(el("div",{class:"dboks",onclick:e=>e.stopPropagation()}, el("h2",null,el("span",null,titel),el("button",{class:"x",type:"button",onclick:lukDialog},"✕")), ...indhold));
     d.classList.remove("hidden"); d.onclick=lukDialog;
   }
+  // Egen "Er du sikker?"-boks – browserens confirm() virker ikke inde i Home Assistant-appen
+  function bekraeft(titel, tekst, jaTekst){
+    return new Promise(res=>{
+      let svar=false;
+      dialog(titel, el("p",{style:{whiteSpace:"pre-line",lineHeight:"1.5"}},tekst),
+        el("div",{class:"knapper",style:{padding:"10px 0 0"}},
+          el("button",{class:"btn primaer",type:"button",onclick:()=>{ svar=true; lukDialog(); }},jaTekst||"Ja"),
+          el("button",{class:"btn",type:"button",onclick:lukDialog},"Annuller")));
+      const d=$("dialog"); const obs=new MutationObserver(()=>{ if(d.classList.contains("hidden")){ obs.disconnect(); res(svar); } }); obs.observe(d,{attributes:true,attributeFilter:["class"]});
+    });
+  }
   function lukDialog(){ $("dialog").classList.add("hidden"); $("dialog").innerHTML=""; }
   const valg=(ik,tekst,fn,under,on)=>el("button",{class:"valg"+(on?" on":""),type:"button",onclick:fn},el("span",{class:"ik"},ik),el("span",null,tekst, under? el("span",{class:"muted"},under):null));
   function nummerMenu(nid, plInfo){
@@ -576,7 +587,7 @@
       el("label",{class:"tjek"},alle,"De andre må også tilføje sange"),
       el("div",{class:"knapper",style:{padding:"10px 0 0"}},
         el("button",{class:"btn primaer",type:"button",onclick:async()=>{ if(await gemPl(p,{navn:inp.value.trim()||p.navn,delt:delt.checked,alleMaa:alle.checked})) lukDialog(); }},"Gem"),
-        el("button",{class:"btn",type:"button",onclick:async()=>{ if(!confirm("Slet playlisten “"+p.navn+"”? Sangene på NAS'en bliver ikke rørt.")) return;
+        el("button",{class:"btn",type:"button",onclick:async()=>{ if(!(await bekraeft("Slet playliste?","Slet playlisten “"+p.navn+"”? Sangene på NAS'en bliver ikke rørt.","🗑️ Slet"))) return;
           try{ const r=await post("/api/jukebox/playlister",{handling:"slet",id:p.id}); if(!r.ok) throw 0; lukDialog(); playlister=playlister.filter(x=>x.id!==p.id); ls.set("jb_pl",playlister); gaaTil("#pl"); }catch(e){ toast("Kunne ikke slette"); } }},"🗑️ Slet")));
   }
 
@@ -599,7 +610,7 @@
     if(Date.now()>urlGyldig){ urls={}; }
     const mangler=ids.filter(i=>i && !urls[i]); if(!mangler.length) return;
     const r=await post("/api/jukebox/afspil",{ids:mangler.slice(0,300)}); if(!r.ok) throw new Error("afspil "+r.status);
-    const j=await r.json(); Object.assign(urls,j.urls); urlGyldig=j.gyldig||Date.now()+3600e3;
+    const j=await r.json(); Object.assign(urls,j.urls); urlGyldig=Math.min(j.gyldig||0, Date.now()+6*3600e3);
   }
   const naesteIds = () => { const ud=[]; for(let k=0;k<12;k++){ const j=sp.i+k; if(j<sp.koe.length) ud.push(sp.koe[j]); else if(sp.gentag==="alle") ud.push(sp.koe[j%sp.koe.length]); } return ud; };
 
@@ -669,10 +680,14 @@
   function skiftGentag(){ sp.gentag = {ingen:"alle",alle:"en",en:"ingen"}[sp.gentag]||"ingen"; gemSp(); if(udgang) castStyr("gentag",sp.gentag); tegnAlt(); toast({ingen:"Gentag fra",alle:"Gentag alle",en:"Gentag denne sang"}[sp.gentag]); }
 
   lyd.addEventListener("ended",()=>{ if(!erStilhed()) naeste(true); });
-  lyd.addEventListener("play",()=>{ if(!erStilhed()) tegnAlt(); }); lyd.addEventListener("pause",()=>{ if(erStilhed()) return; sp.pos=lyd.currentTime; gemSp(); tegnAlt(); });
+  lyd.addEventListener("play",()=>{ if(!erStilhed()) tegnAlt(); });
+  lyd.addEventListener("playing",()=>{ proevetIgen=null; }); lyd.addEventListener("pause",()=>{ if(erStilhed()) return; sp.pos=lyd.currentTime; gemSp(); tegnAlt(); });
   let sidstGemt=0;
   lyd.addEventListener("timeupdate",()=>{ if(erStilhed()) return; sp.pos=lyd.currentTime; tegnTid(); if(Date.now()-sidstGemt>5000){ sidstGemt=Date.now(); gemSp(); posState(); } });
-  lyd.addEventListener("error",()=>{ if(!lyd.getAttribute("src")||erStilhed()) return; const n=N[spilNid()]; toast("Kan ikke afspille “"+(n?n.t:"")+"” her"+(n&&/\.wma$/i.test(n.f)?" (WMA virker ikke i browseren)":"")); setTimeout(()=>naeste(false),1200); });
+  let proevetIgen=null;
+  lyd.addEventListener("error",()=>{ if(!lyd.getAttribute("src")||erStilhed()) return;
+    // Adresserne udløber, når Home Assistant genstarter – hent nye og prøv én gang til
+    const nid=spilNid(); if(nid && proevetIgen!==nid){ proevetIgen=nid; urls={}; urlGyldig=0; startNummer(sp.pos||0); return; } const n=N[spilNid()]; toast("Kan ikke afspille “"+(n?n.t:"")+"” her"+(n&&/\.wma$/i.test(n.f)?" (WMA virker ikke i browseren)":"")); setTimeout(()=>naeste(false),1200); });
 
   // ---------- skærmlås / Bluetooth-knapper ----------
   function absUrl(u){ return u? new URL(u, location.href).href : null; }
@@ -903,7 +918,7 @@
             el("p",{class:"muted"},"MP3'en laves i højeste kvalitet med titel, kunstner og cover. Originalen slettes kun, hvis den nye fil virker og er lige så lang. Filer der fejler, bliver liggende."),
             el("button",{class:"btn primaer lille",type:"button",onclick:async()=>{
               const tekst = slet.checked? `Konverter ${k.antal} filer til MP3 og SLET de gamle filer (${fmt}) på NAS'en?\n\nDet kan ikke fortrydes.` : `Konverter ${k.antal} filer til MP3? De gamle filer bliver liggende.`;
-              if(!confirm(tekst)) return;
+              if(!(await bekraeft("Konverter til MP3?", tekst, slet.checked? "Ja, konverter og slet" : "Ja, konverter"))) return;
               try{ const r=await post("/api/jukebox/konverter",{handling:"start",slet:slet.checked}); if(!r.ok) throw new Error((await r.json()).message);
                 toast("Konverteringen er startet – du kan følge den på forsiden"); lukDialog(); setTimeout(opdater,1500); }catch(e){ toast(e.message||"Kunne ikke starte"); }
             }},"🎵 Konverter "+antal(k.antal,"fil","filer")+" til MP3"));

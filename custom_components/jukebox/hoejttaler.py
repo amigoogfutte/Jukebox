@@ -23,6 +23,12 @@ from . import scanner
 
 _LOGGER = logging.getLogger(__name__)
 PLATFORME = ("cast", "sonos", "dlna_dmr")
+# Formater som Chromecast ikke kan afspille
+KAN_IKKE_CASTES = {".wma", ".aif", ".aiff", ".mp2", ".alac"}
+
+
+class IkkeUnderstoettet(Exception):
+    """Filformatet kan ikke afspilles på højttaleren."""
 KUN_LYD = ("mini", "google home", "nest audio", "group", "gruppe", "speaker", "højttaler", "audio", "sonos", "nest hub")
 
 
@@ -79,9 +85,10 @@ class CastStyring:
         nid = s["koe"][s["i"]]
         n = self.jb.numre.get(nid) or {}
         sti = self.jb.filer.get(nid, "")
-        mime = scanner.MIME.get(("." + sti.rsplit(".", 1)[-1].lower()) if "." in sti else "", "audio/mpeg")
-        if mime in ("audio/x-ms-wma",):
-            mime = "audio/mpeg"
+        ext = ("." + sti.rsplit(".", 1)[-1].lower()) if "." in sti else ""
+        mime = scanner.MIME.get(ext, "audio/mpeg")
+        if ext in KAN_IKKE_CASTES:
+            raise IkkeUnderstoettet(f"Højttaleren kan ikke afspille {ext.lstrip('.').upper()}-filer. Lav dem om til MP3 under ⚙️ → Konverter til MP3.")
         album = n.get("al") or (self.jb.mapper.get(n.get("m")) or {}).get("navn") or ""
         meta = {"metadataType": 3, "title": n.get("t") or "", "artist": n.get("a") or "", "albumName": album}
         extra: dict = {"stream_type": "BUFFERED", "metadata": meta}
@@ -196,6 +203,13 @@ class CastStyring:
         s.pop("faerdig", None)
         try:
             await self._spil(eid)
+            s["sprunget"] = 0
+        except IkkeUnderstoettet:
+            # Spring over filer højttaleren ikke kan afspille (fx WMA)
+            if s.get("sprunget", 0) < len(s["koe"]):
+                s["sprunget"] = s.get("sprunget", 0) + 1
+                await self._naeste(eid, retning=retning)
+            return
         except Exception:  # noqa: BLE001
             _LOGGER.warning("Jukebox: kunne ikke starte næste nummer på %s", eid, exc_info=True)
 
@@ -298,6 +312,8 @@ def views(hass: HomeAssistant, jb, styring: CastStyring, base_view):
                 fejl = await styring.afspil(obj["enhed"], obj["koe"], obj.get("i") or 0, float(obj.get("start") or 0),
                                             obj.get("gentag") or "ingen", request["hass_user"].id,
                                             [m for m in med if isinstance(m, str) and m.startswith("media_player.")])
+            except IkkeUnderstoettet as err:
+                return self.json_message(str(err), 400)
             except Exception as err:  # noqa: BLE001
                 _LOGGER.warning("Jukebox: kunne ikke afspille på højttaler: %s", err)
                 return self.json_message(f"Højttaleren svarede ikke: {err}", 502)
@@ -321,6 +337,8 @@ def views(hass: HomeAssistant, jb, styring: CastStyring, base_view):
                 await styring.styr(obj["enhed"], obj["handling"], obj.get("vaerdi"))
             except KeyError:
                 return self.json_message("Ukendt højttaler", 404)
+            except IkkeUnderstoettet as err:
+                return self.json_message(str(err), 400)
             except Exception as err:  # noqa: BLE001
                 return self.json_message(f"Højttaleren svarede ikke: {err}", 502)
             return self.json(styring.status(obj["enhed"]))

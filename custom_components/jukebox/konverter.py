@@ -124,6 +124,7 @@ class Konvertering:
         ffmpeg = ffmpeg_sti()
         self._stop = False
         self.status.update(koerer=True, faerdig=0, ialt=len(filer), ok=0, fejl=[], aktuel="", start=int(time.time() * 1000), slut=0)
+        _LOGGER.warning("Jukebox: konverterer %s filer til MP3 (slet originaler: %s)", len(filer), slet)
         try:
             if not ffmpeg:
                 self.status["fejl"].append({"fil": "", "fejl": "ffmpeg findes ikke i Home Assistant"})
@@ -138,12 +139,14 @@ class Konvertering:
                     self.status["ok"] += 1
                     ved_fil(nid, ny)
                 except PermissionError:
+                    _LOGGER.warning("Jukebox: ingen skriveadgang til %s", rel)
                     self.status["fejl"].append({"fil": rel, "fejl": "Ingen adgang til at skrive på NAS'en"})
                 except Exception as err:  # noqa: BLE001 – én dårlig fil må ikke stoppe resten
-                    _LOGGER.info("Jukebox: kunne ikke konvertere %s: %s", rel, err)
+                    _LOGGER.warning("Jukebox: kunne ikke konvertere %s: %s", rel, err)
                     self.status["fejl"].append({"fil": rel, "fejl": str(err)[:240]})
                 self.status["faerdig"] = i + 1
                 if len(self.status["fejl"]) > 500:
                     self.status["fejl"] = self.status["fejl"][-500:]
         finally:
             self.status.update(koerer=False, aktuel="", slut=int(time.time() * 1000))
+            _LOGGER.warning("Jukebox: konvertering færdig – %s konverteret, %s fejlede", self.status["ok"], len(self.status["fejl"]))

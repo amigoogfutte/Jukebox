@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.5.1",
+    "nyt": [
+      "Rettet: knappen “Konverter til MP3” gjorde ingenting inde i Home Assistant-appen",
+      "Rettet: musikken stoppede efter en genstart af Home Assistant",
+      "Højttalere springer filer over, de ikke kan afspille (fx WMA), og siger hvorfor"
+    ]
+  },
+  {
     "version": "1.5.0",
     "nyt": [
       "Konverter FLAC, M4A, WMA, WAV osv. til MP3 under ⚙️ – titel, kunstner og cover følger med",
