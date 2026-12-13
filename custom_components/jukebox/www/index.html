@@ -51,6 +51,8 @@
   .fv .ft .a{ color:var(--muted); font-size:13px; }
   .fv mark{ background:none; color:var(--acc2); font-weight:700; }
   .fv.alle{ color:var(--acc2); justify-content:center; font-weight:600; }
+  #castKnap.on{ background:var(--acc); border-color:var(--acc); }
+  @media (max-width:380px){ .logo{ font-size:17px; } }
   .ikonknap{ background:var(--panel); border:1px solid var(--line); border-radius:12px; width:40px; height:40px; cursor:pointer; font-size:18px; flex:none; }
   .chips{ display:flex; gap:7px; overflow-x:auto; padding:10px 0 2px; scrollbar-width:none; }
   .chips::-webkit-scrollbar{ display:none; }
@@ -199,6 +201,7 @@
   <div class="toprow">
     <div class="logo" id="logo">🎵 Juke<span>box</span></div>
     <div class="soeg"><span class="ik">🔍</span><input id="soeg" type="search" placeholder="Søg kunstner, album, sang …" autocomplete="off" enterkeyhint="search"><button class="ryd hidden" id="ryd" aria-label="Ryd">✕</button><div id="forslag" class="hidden"></div></div>
+    <button class="ikonknap" id="castKnap" aria-label="Afspil på højttaler" title="Afspil på højttaler">🔊</button>
     <button class="ikonknap" id="indstKnap" aria-label="Indstillinger">⚙️</button>
   </div>
   <div class="chips" id="chips"></div>
@@ -215,7 +218,7 @@
 <script>
 (function(){
   "use strict";
-  const VERSION = "1.2.0";
+  const VERSION = "1.3.0";
   const $ = id => document.getElementById(id);
   const ls = { get(k,d){ try{ const v=localStorage.getItem(k); return v==null?d:JSON.parse(v); }catch(e){ return d; } }, set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} } };
   function el(tag, attrs, ...kids){
@@ -443,6 +446,7 @@
     if(alle.length) m.append(el("div",{class:"knapper"},
       el("button",{class:"btn primaer",type:"button",onclick:()=>spilListe(alle,0,kont)},"▶ Afspil"),
       el("button",{class:"btn",type:"button",onclick:()=>spilListe(alle,0,kont,true)},"🔀 Bland"),
+      el("button",{class:"btn",type:"button",onclick:()=>vaelgUdgang(()=>spilListe(alle,0,kont))},"🔊 Afspil på højttaler"),
       el("button",{class:"btn",type:"button",onclick:()=>listeMenu(alle, x.navn)},"⋯ Mere")));
     if(x.u.length){ if(x.n.length) m.append(el("div",{class:"overskrift"},"Mapper")); m.append(el("div",{class:"gitter"},x.u.map(i=>mappeKort(M[i])))); }
     if(x.n.length){
@@ -472,6 +476,7 @@
     m.append(el("div",{class:"knapper"},
       ids.length? el("button",{class:"btn primaer",type:"button",onclick:()=>spilListe(ids,0,kont)},"▶ Afspil") : null,
       ids.length? el("button",{class:"btn",type:"button",onclick:()=>spilListe(ids,0,kont,true)},"🔀 Bland") : null,
+      ids.length? el("button",{class:"btn",type:"button",onclick:()=>vaelgUdgang(()=>spilListe(ids,0,kont))},"🔊 Afspil på højttaler") : null,
       egen? el("button",{class:"btn",type:"button",onclick:()=>plIndst(p)},"✎ Ret") : null));
     if(!ids.length){ m.append(el("div",{class:"tom"},"Playlisten er tom. Tryk ⋯ ud for en sang eller mappe og vælg “Føj til playliste”.")); return; }
     m.append(el("div",{class:"numre"}, ids.map((i,x)=>nummerRaekke(i,x,ids,kont,{visAlbum:true,menu:egen? {pl:p, idx:x}: null}))));
@@ -529,6 +534,7 @@
     b.append(el("div",{class:"vt"},dele.join(" + ")+" valgt", el("span",null,antal(ids.length,"nummer","numre")+" i alt")),
       el("button",{type:"button",onclick:()=>vaelgPlayliste(ids, rydValg)},"🎶 Føj til playliste"),
       el("button",{class:"lys",type:"button",onclick:()=>{ spilListe(ids,0,{navn:"Valgte"}); }},"▶ Afspil"),
+      el("button",{class:"lys",type:"button","aria-label":"Afspil på højttaler",onclick:()=>vaelgUdgang(()=>spilListe(ids,0,{navn:"Valgte"}))},"🔊"),
       el("button",{class:"lys",type:"button","aria-label":"Ryd valg",onclick:rydValg},"✕"));
   }
   function vaelgPlayliste(ids, efter){
@@ -698,22 +704,31 @@
       castSt=j; j._t=Date.now(); if(j.koe){ sp.koe=j.koe; sp.i=j.i; gemSp(); } tegnAlt(); planCast(1200); }
     catch(e){ toast(e.message||"Højttaleren svarede ikke"); }
   }
-  async function vaelgUdgang(){
+  async function vaelgUdgang(efter){
+    if(typeof efter!=="function") efter=null;
     const liste=el("div",null,el("div",{class:"muted"},"Henter højttalere …"));
-    dialog("Afspil på", valg("📱","Denne enhed",()=>skiftUdgang(null),"Telefonen eller computeren her",!udgang), liste);
+    dialog("🔊 Afspil på", valg("📱","Denne enhed",()=>skiftUdgang(null,efter),"Telefonen eller computeren her",!udgang), liste);
     try{ const r=await api("/api/jukebox/hoejttalere"); const j=await r.json(); liste.innerHTML="";
       if(!j.enheder.length) liste.append(el("p",{class:"muted"},"Home Assistant kender ingen Chromecasts eller højttalere, der er tændt lige nu."));
-      for(const e of j.enheder) liste.append(valg(e.type==="tv"?"📺":"🔊", e.navn, ()=>skiftUdgang(e), {playing:"Spiller",paused:"På pause",idle:"Klar",off:"Slukket",on:"Tændt"}[e.state]||e.state, udgang&&udgang.id===e.id));
+      for(const e of j.enheder) liste.append(valg(e.type==="tv"?"📺":"🔊", e.navn, ()=>skiftUdgang(e,efter), {playing:"Spiller",paused:"På pause",idle:"Klar",off:"Slukket",on:"Tændt"}[e.state]||e.state, udgang&&udgang.id===e.id));
     }catch(e){ liste.innerHTML=""; liste.append(el("p",{class:"muted"},"Kunne ikke hente højttalerne.")); }
   }
-  async function skiftUdgang(e){
+  async function skiftUdgang(e, efter){
     lukDialog();
     const varCast=udgang;
+    if(efter){
+      // Der er valgt noget bestemt at spille: start det på den valgte højttaler (eller her)
+      if(varCast && (!e || e.id!==varCast.id)){ try{ await post("/api/jukebox/cast/styr",{enhed:varCast.id,handling:"stop"}); }catch(x){} }
+      if(!varCast && e) lyd.pause();
+      udgang = e? {id:e.id,navn:e.navn} : null; ls.set("jb_udgang",udgang); if(!e || !varCast || e.id!==varCast.id){ castSt=null; clearTimeout(castT); }
+      if(e) toast("Spiller på "+e.navn);
+      efter(); tegnCastKnap(); return;
+    }
     const pos = posNu(), spillede = spiller();
     if(varCast && (!e || e.id!==varCast.id)){ try{ await post("/api/jukebox/cast/styr",{enhed:varCast.id,handling:"stop"}); }catch(x){} }
     if(!varCast) lyd.pause();
     udgang = e? {id:e.id,navn:e.navn} : null; ls.set("jb_udgang",udgang); castSt=null; clearTimeout(castT);
-    tegnAlt();
+    tegnAlt(); tegnCastKnap();
     if(!spilNid()) return;
     if(udgang){ toast("Spiller på "+udgang.navn); startNummer(pos, true); }
     else if(spillede){ startNummer(pos); }
@@ -733,6 +748,7 @@
     const c=nummerCover(n.id);
     b.append(el("div",{class:"mc"}, c? el("img",{src:coverUrl(c),alt:""}) : el("div",{style:{width:"100%",height:"100%",background:farve(n.t)}})),
       el("div",{class:"mt"}, el("div",null,n.t), el("div",{class:"a"}, udgang? "🔊 "+udgang.navn : (n.a||(M[n.m]&&M[n.m].navn)||""))),
+      el("button",{type:"button","aria-label":"Afspil på højttaler",style:{fontSize:"20px",opacity:udgang?1:.6},onclick:e=>{ e.stopPropagation(); vaelgUdgang(); }},"🔊"),
       el("button",{type:"button","aria-label":"Afspil/pause",onclick:e=>{ e.stopPropagation(); spilPause(); }}, spiller()?"⏸":"▶"),
       el("button",{type:"button","aria-label":"Næste",onclick:e=>{ e.stopPropagation(); naeste(false); }},"⏭"),
       el("div",{class:"linje"},el("i",{id:"miniLinje",style:{width:"0%"}})));
@@ -791,7 +807,7 @@
       vol, koe));
     tegnTid();
   }
-  function tegnAlt(){ tegnMini(); tegnSpiller(); markerSpiller(); }
+  function tegnAlt(){ tegnMini(); tegnSpiller(); markerSpiller(); if(typeof tegnCastKnap==="function") tegnCastKnap(); }
 
   // ================= INDSTILLINGER =================
   async function aabnIndst(){
@@ -904,6 +920,8 @@
   function rydSoeg(){ if(q) rydValg(); $("soeg").value=""; q=""; $("ryd").classList.add("hidden"); if($("forslag")) $("forslag").classList.add("hidden"); }
   $("logo").onclick=()=>{ rydSoeg(); gaaTil(""); window.scrollTo(0,0); };
   $("indstKnap").onclick=()=>aabnIndst();
+  $("castKnap").onclick=()=>vaelgUdgang();
+  function tegnCastKnap(){ const b=$("castKnap"); b.classList.toggle("on",!!udgang); b.title = udgang? "Spiller på "+udgang.navn : "Afspil på højttaler"; }
   // ---------- søgeforslag mens man skriver ----------
   let soegT=null, fValg=-1, fHandlinger=[];
   function point(tekst, hel, ord){ if(tekst.startsWith(hel)) return 0; if((" "+tekst).includes(" "+hel)) return 1; if(ord.every(o=>(" "+tekst).includes(" "+o))) return 2; return 3; }
