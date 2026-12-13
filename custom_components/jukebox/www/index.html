@@ -218,7 +218,7 @@
 <script>
 (function(){
   "use strict";
-  const VERSION = "1.5.1";
+  const VERSION = "1.6.0";
   const $ = id => document.getElementById(id);
   const ls = { get(k,d){ try{ const v=localStorage.getItem(k); return v==null?d:JSON.parse(v); }catch(e){ return d; } }, set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} } };
   function el(tag, attrs, ...kids){
@@ -321,7 +321,7 @@
     const o=opt||{};
     const visNr = o.visNr ? (n.n||n.fn||idx+1) : null;
     const under=[]; if(o.visKunstner!==false && (n.a)) under.push(n.a); if(o.visAlbum) under.push(n.al || (M[n.m]&&M[n.m].navn));
-    const r=el("div",{class:"nr"+(spilNid()===nid?" spiller":"")+(o.valgbar&&valgte.has("n:"+nid)?" valgt":""),"data-n":nid,"data-v":o.valgbar?"n:"+nid:null,onclick:()=>spilListe(liste,idx,kontekst)},
+    const r=el("div",{class:"nr"+(spilNid()===nid?" spiller":"")+(o.valgbar&&valgte.has("n:"+nid)?" valgt":""),"data-n":nid,"data-v":o.valgbar?"n:"+nid:null,onclick:()=>vaelgNummer(liste,idx,kontekst)},
       o.valgbar? vaelgKnap("n:"+nid) : null,
       o.visNr? el("span",{class:"nn"},visNr) : el("div",{class:"mini"}, (()=>{ const c=nummerCover(nid); if(!c) return el("div",{style:{width:"100%",height:"100%",background:farve(n.t)}}); const im=el("img",{src:coverUrl(c),loading:"lazy",alt:""}); return im; })()),
       el("div",{class:"nt"},el("div",null,n.t), under.length? el("div",{class:"a"},under.join(" · ")):null),
@@ -904,6 +904,8 @@
               el("button",{class:"btn lille",type:"button",onclick:async()=>{ await post("/api/jukebox/konverter",{handling:"stop"}); toast("Stopper efter den fil der er i gang"); lukDialog(); }},"⏹ Stop"));
             return;
           }
+          if(k.kanSkrive===false || st.skriveFejl){ kboks.append(el("div",{class:"banner",style:{margin:"6px 0"}},el("h3",null,"⚠️ Kan ikke skrive på NAS'en"),skriveHjaelp())); }
+          if(ls.get("jb_spoergIkke",false)) kboks.append(el("label",{class:"tjek"},(()=>{ const c=el("input",{type:"checkbox"}); c.onchange=()=>ls.set("jb_spoergIkke",!c.checked); return c; })(),"Spørg om konvertering, når jeg vælger en sang der ikke er MP3"));
           if(st.slut){
             kboks.append(el("p",{class:"muted"},`Sidste gang: ${st.ok} filer konverteret`+(st.fejl&&st.fejl.length? `, ${st.fejl.length} kunne ikke (originalerne er bevaret):`:"." )));
             if(st.fejl&&st.fejl.length) kboks.append(el("ul",{style:{margin:"4px 0",paddingLeft:"20px",color:"var(--muted)",fontSize:"13px",maxHeight:"160px",overflowY:"auto"}}, st.fejl.slice(0,100).map(f=>el("li",null,(f.fil? f.fil+": ":"")+f.fejl))));
@@ -917,6 +919,7 @@
             el("label",{class:"tjek"},slet,"Slet den gamle fil, når MP3'en er lavet og tjekket"),
             el("p",{class:"muted"},"MP3'en laves i højeste kvalitet med titel, kunstner og cover. Originalen slettes kun, hvis den nye fil virker og er lige så lang. Filer der fejler, bliver liggende."),
             el("button",{class:"btn primaer lille",type:"button",onclick:async()=>{
+              if(k.kanSkrive===false){ toast("Home Assistant kan ikke skrive på NAS'en – se vejledningen ovenfor"); return; }
               const tekst = slet.checked? `Konverter ${k.antal} filer til MP3 og SLET de gamle filer (${fmt}) på NAS'en?\n\nDet kan ikke fortrydes.` : `Konverter ${k.antal} filer til MP3? De gamle filer bliver liggende.`;
               if(!(await bekraeft("Konverter til MP3?", tekst, slet.checked? "Ja, konverter og slet" : "Ja, konverter"))) return;
               try{ const r=await post("/api/jukebox/konverter",{handling:"start",slet:slet.checked}); if(!r.ok) throw new Error((await r.json()).message);
@@ -928,6 +931,67 @@
     indhold.push(el("h3",null,"📱 På telefonen"),el("p",{class:"muted"},"Åbn ",el("code",null,location.origin+"/jukebox-start")," i Safari → Del → Føj til hjemmeskærm. Musikken spiller videre med skærmen slukket."));
     indhold.push(el("p",{class:"muted",style:{marginTop:"16px"}},"Jukebox "+VERSION+(s.version&&s.version!==VERSION?" (serveren: "+s.version+")":"")+(mig?" · logget ind som "+mig.navn:"")));
     dialog("Indstillinger", ...indhold);
+  }
+
+  // ================= KONVERTER TIL MP3 =================
+  const ext = nid => { const n=N[nid]; const m=n&&/\.([a-z0-9]+)$/i.exec(n.f); return m? m[1].toUpperCase() : ""; };
+  const erMp3 = nid => ext(nid)==="MP3";
+  const KAN_IKKE = ["WMA","AIF","AIFF","MP2","ALAC"];
+  function skriveHjaelp(){
+    return el("div",null,
+      el("p",null,"Home Assistant må læse musikken på NAS'en, men ikke skrive i mappen. Derfor kan MP3'en ikke gemmes – intet er slettet."),
+      el("ol",{class:"trin"},
+        el("li",null,"I Home Assistant: Indstillinger → System → Lager → tryk på netværkslageret med musikken."),
+        el("li",null,"Brugernavn og adgangskode skal være en bruger på NAS'en, som har ",el("b",null,"læse- og skriveadgang")," til ",el("code",null,"r12"),"."),
+        el("li",null,"Er ",el("b",null,"Skrivebeskyttet")," slået til, så slå det fra."),
+        el("li",null,"På Zyxel-NAS'en: Kontrolpanel → Delte mapper → r12 → Rettigheder → giv brugeren Læs/Skriv."),
+        el("li",null,"Gem og prøv igen.")));
+  }
+  function vaelgNummer(liste, idx, kont){
+    const nid=liste[idx];
+    if(!N[nid] || erMp3(nid) || !(status&&status.admin) || ls.get("jb_spoergIkke",false)){ spilListe(liste,idx,kont); return; }
+    const n=N[nid], e=ext(nid), m=M[n.m];
+    const iAlbum=m? m.n.filter(i=>!erMp3(i)) : [nid];
+    const kanIkke=KAN_IKKE.includes(e);
+    const slet=el("input",{type:"checkbox"}); slet.checked=true;
+    const spoerg=el("input",{type:"checkbox"});
+    const gaa=(ids)=>{ if(!udgang) laasOp(); if(spoerg.checked) ls.set("jb_spoergIkke",true); startKonvertering(ids, slet.checked, {liste,idx,kont,nid}); };
+    dialog("🎵 "+n.t,
+      el("p",null,"Sangen er en "+e+"-fil. "+(kanIkke? e+" kan ikke afspilles på iPhone eller på højttalerne. " : "")+"Vil du lave den om til MP3?"),
+      el("label",{class:"tjek"},slet,"Slet "+e+"-filen, når MP3'en er lavet og tjekket"),
+      el("div",{class:"knapper",style:{padding:"10px 0 0",flexDirection:"column",alignItems:"stretch"}},
+        el("button",{class:"btn primaer",type:"button",onclick:()=>gaa([nid])},"🎵 Konverter sangen"),
+        iAlbum.length>1? el("button",{class:"btn",type:"button",onclick:()=>gaa(iAlbum)},"💿 Konverter hele albummet ("+iAlbum.length+" filer)") : null,
+        !kanIkke? el("button",{class:"btn",type:"button",onclick:()=>{ lukDialog(); spilListe(liste,idx,kont); }},"▶ Afspil som den er") : null,
+        el("button",{class:"btn",type:"button",onclick:lukDialog},"Annuller")),
+      el("label",{class:"tjek",style:{marginTop:"10px",fontSize:"13px",color:"var(--muted)"}},spoerg,"Spørg ikke igen (kan slås til igen under ⚙️)"));
+  }
+  async function startKonvertering(ids, slet, spil){
+    const tekst=el("p",{class:"muted"},"Starter …"), bar=el("i",{style:{width:"0%"}});
+    dialog("🎵 Konverterer til MP3", tekst, el("div",{class:"progress"},bar), el("p",{class:"muted"},"Du kan godt lukke denne boks – det fortsætter i baggrunden."));
+    let job0=((status&&status.konvertering)||{}).job||0;
+    try{ const r=await post("/api/jukebox/konverter",{handling:"start",ids,slet}); if(!r.ok) throw new Error((await r.json()).message); }
+    catch(e){ dialog("Kunne ikke starte", el("p",{class:"muted"},e.message||String(e))); return; }
+    const start=Date.now();
+    while(Date.now()-start<30*60000){
+      await new Promise(r=>setTimeout(r,1500));
+      try{ await hentStatus(); }catch(e){ continue; }
+      const k=(status&&status.konvertering)||{};
+      if(k.job<=job0 && !k.koerer) continue;
+      tekst.textContent = k.koerer? `${k.faerdig} af ${k.ialt}` + (k.aktuel? " – "+k.aktuel.split("/").pop() : "") : "Færdig – opdaterer listen …";
+      bar.style.width=(k.ialt? k.faerdig/k.ialt*100:0)+"%";
+      if(k.koerer) continue;
+      const vis=!$("dialog").classList.contains("hidden");
+      if(k.skriveFejl){ dialog("⚠️ Kan ikke skrive på NAS'en", skriveHjaelp()); return; }
+      if(!k.ok){ if(vis) dialog("Det lykkedes ikke", el("p",{class:"muted"},(k.fejl&&k.fejl[0]&&k.fejl[0].fejl)||"Ukendt fejl")); else toast("Konverteringen fejlede"); return; }
+      // Vent til den nye MP3 er med i listen, og spil den så
+      const flyt=k.flyt||{};
+      for(let t=0;t<40;t++){ try{ await hentBib(); }catch(e){} if(!spil || N[flyt[spil.nid]]) break; await new Promise(r=>setTimeout(r,3000)); }
+      toast(k.ok===1? "Sangen er nu MP3" : k.ok+" filer er nu MP3"+(k.fejl&&k.fejl.length? " ("+k.fejl.length+" fejlede)":""));
+      if(vis) lukDialog();
+      if(spil && N[flyt[spil.nid]]){ const ny=spil.liste.map(i=>flyt[i]||i).filter(i=>N[i]); spilListe(ny, Math.max(0,ny.indexOf(flyt[spil.nid])), spil.kont); }
+      return;
+    }
   }
 
   // ================= OPDATERINGER =================

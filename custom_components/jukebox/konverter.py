@@ -39,6 +39,18 @@ def oversigt(filer: dict[str, str]) -> dict:
     return {"antal": sum(pr.values()), "format": pr, "str": stoerrelse, "ffmpeg": bool(ffmpeg_sti())}
 
 
+def kan_skrive(mappe: str) -> bool:
+    """Prøv at lave (og slette) en lille fil i musikmappen."""
+    test = os.path.join(mappe, ".jukebox-skrivetest")
+    try:
+        with open(test, "w", encoding="utf-8") as f:
+            f.write("ok")
+        os.remove(test)
+        return True
+    except OSError:
+        return False
+
+
 def _laengde(sti: str) -> float | None:
     t = scanner.laes_tags(sti)
     return float(t["s"]) if t.get("s") else None
@@ -78,6 +90,9 @@ def konverter_fil(ffmpeg: str, sti: str, slet: bool) -> str:
         for k in ("-c:v", "-disposition:v"):
             j = cmd2.index(k)
             del cmd2[j:j + 2]
+        if "Permission denied" in (r.stderr or ""):
+            _fjern(tmp)
+            raise PermissionError(sti)
         r = subprocess.run(cmd2, capture_output=True, text=True, timeout=900, check=False)
         if r.returncode != 0 or not os.path.isfile(tmp) or os.path.getsize(tmp) < 1000:
             _fjern(tmp)
@@ -113,7 +128,8 @@ class Konvertering:
     """Holder styr på et konverteringsjob, der kører i baggrunden."""
 
     def __init__(self) -> None:
-        self.status = {"koerer": False, "faerdig": 0, "ialt": 0, "ok": 0, "fejl": [], "aktuel": "", "start": 0, "slut": 0}
+        self.status = {"koerer": False, "faerdig": 0, "ialt": 0, "ok": 0, "fejl": [], "aktuel": "", "start": 0, "slut": 0,
+                       "skriveFejl": False, "flyt": {}, "job": 0}
         self._stop = False
 
     def stop(self) -> None:
@@ -123,7 +139,9 @@ class Konvertering:
         """filer: {nid: sti}. ved_fil(gammel_nid, ny_sti) kaldes efter hver vellykket fil."""
         ffmpeg = ffmpeg_sti()
         self._stop = False
-        self.status.update(koerer=True, faerdig=0, ialt=len(filer), ok=0, fejl=[], aktuel="", start=int(time.time() * 1000), slut=0)
+        self.status.update(koerer=True, faerdig=0, ialt=len(filer), ok=0, fejl=[], aktuel="", start=int(time.time() * 1000), slut=0,
+                           skriveFejl=False, flyt={}, job=self.status.get("job", 0) + 1)
+        nej = 0
         _LOGGER.warning("Jukebox: konverterer %s filer til MP3 (slet originaler: %s)", len(filer), slet)
         try:
             if not ffmpeg:
@@ -137,10 +155,17 @@ class Konvertering:
                 try:
                     ny = konverter_fil(ffmpeg, sti, slet)
                     self.status["ok"] += 1
-                    ved_fil(nid, ny)
+                    ny_nid = ved_fil(nid, ny)
+                    if ny_nid:
+                        self.status["flyt"][nid] = ny_nid
                 except PermissionError:
-                    _LOGGER.warning("Jukebox: ingen skriveadgang til %s", rel)
+                    nej += 1
                     self.status["fejl"].append({"fil": rel, "fejl": "Ingen adgang til at skrive på NAS'en"})
+                    if nej >= 3 and not self.status["ok"]:
+                        # Home Assistant må ikke skrive på NAS'en – ingen grund til at prøve resten
+                        self.status["skriveFejl"] = True
+                        _LOGGER.warning("Jukebox: Home Assistant har ikke lov til at skrive i musikmappen på NAS'en – konvertering stoppet")
+                        break
                 except Exception as err:  # noqa: BLE001 – én dårlig fil må ikke stoppe resten
                     _LOGGER.warning("Jukebox: kunne ikke konvertere %s: %s", rel, err)
                     self.status["fejl"].append({"fil": rel, "fejl": str(err)[:240]})

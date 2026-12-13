@@ -436,16 +436,19 @@ class Jukebox:
 
     # ---------------------------------------------------------------- konverter til MP3
     def konverter_oversigt(self) -> dict:
-        return dict(konverter.oversigt(self.filer), status=self.konv.status)
+        return dict(konverter.oversigt(self.filer), status=self.konv.status, kanSkrive=konverter.kan_skrive(self.indst["sti"]))
 
-    def _konverter(self, slet: bool) -> dict[str, str]:
+    def _konverter(self, slet: bool, ids: list[str] | None = None) -> dict[str, str]:
         rod = self.indst["sti"]
         filer = konverter.ikke_mp3(self.filer)
+        if ids is not None:
+            filer = {n: filer[n] for n in ids if n in filer}
         flyt: dict[str, str] = {}
 
-        def ved_fil(gl_nid: str, ny_sti: str) -> None:
+        def ved_fil(gl_nid: str, ny_sti: str) -> str:
             rel = os.path.relpath(ny_sti, rod).replace(os.sep, "/")
             flyt[gl_nid] = scanner.lav_id(self.indst["hemmelig"], rel)
+            return flyt[gl_nid]
 
         self.konv.koer(filer, rod, slet, ved_fil)
         # Playlister peger på de nye MP3-filer i stedet for de gamle
@@ -456,11 +459,15 @@ class Jukebox:
                 _skriv_json(self.root / "playlister.json", self.playlister)
         return flyt
 
-    async def konverter(self, slet: bool) -> None:
+    async def konverter(self, slet: bool, ids: list[str] | None = None) -> None:
         if self.konv.status["koerer"]:
             return
-        await self.hass.async_add_executor_job(self._konverter, slet)
-        await self.opdater()
+        flyt = await self.hass.async_add_executor_job(self._konverter, slet, ids)
+        if flyt:
+            # Vent på en scanning der allerede kører, og scan så igen, så de nye MP3'er kommer med
+            while self._koerer.locked():
+                await asyncio.sleep(1)
+            await self.opdater()
 
     # ---------------------------------------------------------------- playlister
     def synlige_playlister(self, uid: str) -> list[dict]:
@@ -713,7 +720,10 @@ class KonverterView(_View):
             return self.json_message("ffmpeg findes ikke i Home Assistant", 500)
         if self.jb.konv.status["koerer"]:
             return self.json_message("Konverteringen kører allerede", 409)
-        self.hass.async_create_background_task(self.jb.konverter(bool(obj.get("slet", True))), "jukebox_konverter")
+        ids = obj.get("ids")
+        if ids is not None and (not isinstance(ids, list) or not all(isinstance(i, str) and NID_RE.match(i) for i in ids)):
+            return self.json_message("Forkert indhold", 400)
+        self.hass.async_create_background_task(self.jb.konverter(bool(obj.get("slet", True)), ids), "jukebox_konverter")
         return self.json({"ok": True})
 
 

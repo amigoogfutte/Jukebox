@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.6.0",
+    "nyt": [
+      "Vælger du en sang, der ikke er MP3, spørger appen om den skal laves om – sangen alene eller hele albummet",
+      "Tydelig besked hvis Home Assistant ikke må skrive på NAS'en, med vejledning"
+    ]
+  },
+  {
     "version": "1.5.1",
     "nyt": [
       "Rettet: knappen “Konverter til MP3” gjorde ingenting inde i Home Assistant-appen",
