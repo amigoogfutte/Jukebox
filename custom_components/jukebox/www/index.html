@@ -1,0 +1,960 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Jukebox">
+<meta name="theme-color" content="#0e0d14">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>Jukebox</title>
+<style>
+  :root{
+    --bg:#0e0d14; --panel:#191723; --panel2:#221f2f; --line:#2f2b40; --txt:#f1eff6; --muted:#a29db4;
+    --acc:#ff4f9a; --acc2:#ff8dbd; --groen:#3ecf8e;
+    --top:env(safe-area-inset-top,0px); --bund:env(safe-area-inset-bottom,0px);
+    --kort:132px;
+  }
+  @media (min-width:700px){ :root{ --kort:160px; } }
+  @media (min-width:1300px){ :root{ --kort:180px; } }
+  *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body{ margin:0; background:var(--bg); color:var(--txt); font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; }
+  body{ min-height:100vh; padding-bottom:calc(30px + var(--bund)); }
+  body.harmini{ padding-bottom:calc(92px + var(--bund)); }
+  button{ font:inherit; color:inherit; }
+  a{ color:var(--acc2); }
+  .hidden{ display:none !important; }
+  .muted{ color:var(--muted); font-size:13px; }
+
+  header{ position:sticky; top:0; z-index:20; background:rgba(14,13,20,.92); backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px);
+          padding:calc(10px + var(--top)) 14px 8px; border-bottom:1px solid #1d1a28; }
+  .toprow{ display:flex; gap:10px; align-items:center; }
+  .logo{ font-weight:800; font-size:20px; letter-spacing:.3px; white-space:nowrap; cursor:pointer; user-select:none; }
+  .logo span{ color:var(--acc); }
+  .soeg{ flex:1; position:relative; }
+  .soeg input{ width:100%; background:var(--panel); border:1px solid var(--line); color:var(--txt); border-radius:12px; padding:9px 34px; font:inherit; outline:none; -webkit-appearance:none; }
+  .soeg input:focus{ border-color:var(--acc); }
+  .soeg input::-webkit-search-cancel-button{ -webkit-appearance:none; display:none; }
+  .soeg .ik{ position:absolute; left:11px; top:50%; transform:translateY(-50%); opacity:.6; pointer-events:none; }
+  .soeg .ryd{ position:absolute; right:6px; top:50%; transform:translateY(-50%); background:none; border:0; opacity:.7; cursor:pointer; padding:6px; }
+  #forslag{ position:absolute; left:0; right:0; top:calc(100% + 6px); background:var(--panel); border:1px solid var(--line); border-radius:14px; box-shadow:0 12px 34px rgba(0,0,0,.6); max-height:70vh; overflow-y:auto; z-index:30; padding:6px; }
+  @media (max-width:600px){ #forslag{ position:fixed; left:8px; right:8px; top:calc(62px + var(--top)); } }
+  #forslag .fh{ font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.5px; padding:8px 8px 4px; }
+  .fv{ display:flex; gap:10px; align-items:center; padding:7px 8px; border-radius:10px; cursor:pointer; }
+  .fv:hover, .fv.valgt{ background:var(--panel2); }
+  .fv .fc{ width:40px; height:40px; border-radius:6px; overflow:hidden; flex:none; background:var(--panel2); display:flex; align-items:center; justify-content:center; font-size:18px; }
+  .fv .fc .cover{ width:100%; border-radius:0; box-shadow:none; } .fv .fc .cover .ingen{ font-size:0; } .fv .fc .cover .note{ font-size:16px; }
+  .fv .ft{ flex:1; min-width:0; } .fv .ft div{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .fv .ft .a{ color:var(--muted); font-size:13px; }
+  .fv mark{ background:none; color:var(--acc2); font-weight:700; }
+  .fv.alle{ color:var(--acc2); justify-content:center; font-weight:600; }
+  .ikonknap{ background:var(--panel); border:1px solid var(--line); border-radius:12px; width:40px; height:40px; cursor:pointer; font-size:18px; flex:none; }
+  .chips{ display:flex; gap:7px; overflow-x:auto; padding:10px 0 2px; scrollbar-width:none; }
+  .chips::-webkit-scrollbar{ display:none; }
+  .chip{ flex:none; background:var(--panel); border:1px solid var(--line); border-radius:999px; padding:6px 13px; cursor:pointer; white-space:nowrap; font-size:14px; }
+  .chip[aria-pressed="true"]{ background:var(--acc); color:#1a0710; border-color:var(--acc); font-weight:600; }
+
+  #syncBar{ margin:10px 14px 0; padding:10px 12px; border-radius:12px; background:#3b1730; color:#ffb4d6; cursor:pointer; font-size:14px; }
+  main{ padding:6px 0 0; }
+  .banner{ margin:12px 14px; padding:14px; border-radius:14px; background:var(--panel); border:1px solid var(--line); }
+  .banner h3{ margin:0 0 6px; font-size:16px; }
+  .banner p{ margin:4px 0; color:var(--muted); font-size:14px; }
+
+  .raekke{ margin:14px 0 4px; }
+  .raekke h2, .overskrift{ display:flex; align-items:baseline; justify-content:space-between; font-size:17px; margin:0 14px 8px; }
+  .raekke h2 button{ background:none; border:0; color:var(--acc2); cursor:pointer; font-size:14px; padding:0; }
+  .overskrift{ margin-top:18px; }
+  .rul{ display:flex; gap:12px; overflow-x:auto; padding:2px 14px 8px; scroll-snap-type:x proximity; scroll-padding:0 14px; scrollbar-width:thin; }
+  .rul .kort{ width:var(--kort); flex:none; scroll-snap-align:start; }
+  .gitter{ display:grid; grid-template-columns:repeat(auto-fill,minmax(var(--kort),1fr)); gap:16px 12px; padding:6px 14px; }
+  .kort{ cursor:pointer; position:relative; min-width:0; }
+  .cover{ position:relative; aspect-ratio:1/1; border-radius:10px; overflow:hidden; background:var(--panel2); box-shadow:0 3px 10px rgba(0,0,0,.35); }
+  .kort:hover .cover{ transform:scale(1.03); } .kort .cover{ transition:transform .15s; }
+  .cover img{ width:100%; height:100%; object-fit:cover; display:block; }
+  .cover.mosaik{ display:grid; grid-template-columns:1fr 1fr; grid-template-rows:1fr 1fr; }
+  .cover.mosaik img{ min-height:0; }
+  .cover .ingen{ position:absolute; inset:0; display:flex; align-items:flex-end; padding:10px; font-weight:700; font-size:14px; line-height:1.2; text-shadow:0 1px 3px rgba(0,0,0,.6); word-break:break-word; }
+  .cover .ingen .note{ position:absolute; top:8px; right:10px; font-size:22px; opacity:.5; }
+  .kort .titel{ font-size:13.5px; margin-top:6px; line-height:1.25; font-weight:600; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  .kort .under{ font-size:12px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .kort .spilknap{ position:absolute; right:8px; bottom:8px; width:38px; height:38px; border-radius:50%; border:0; background:var(--acc); color:#1a0710; font-size:15px; cursor:pointer; opacity:0; transition:opacity .15s; box-shadow:0 3px 10px rgba(0,0,0,.5); }
+  .kort:hover .spilknap{ opacity:1; }
+  @media (hover:none){ .kort .spilknap{ display:none; } }
+  .tom{ padding:40px 20px; text-align:center; color:var(--muted); }
+  .sortering{ display:flex; gap:8px; align-items:center; padding:10px 14px 0; flex-wrap:wrap; }
+  .sortering h1{ font-size:20px; margin:0 auto 0 0; }
+  select, input[type=text]{ background:var(--panel); border:1px solid var(--line); color:var(--txt); border-radius:10px; padding:8px 10px; font:inherit; }
+
+  /* ---------- mappe / playliste ---------- */
+  .sti{ display:flex; flex-wrap:wrap; gap:4px; padding:10px 14px 0; font-size:13px; color:var(--muted); }
+  .sti a{ color:var(--muted); text-decoration:none; cursor:pointer; } .sti a:hover{ color:var(--acc2); }
+  .mtop{ display:flex; gap:18px; padding:14px; align-items:flex-end; }
+  .mtop .cover{ width:150px; flex:none; box-shadow:0 8px 24px rgba(0,0,0,.6); }
+  @media (min-width:700px){ .mtop .cover{ width:210px; } }
+  .mtop h1{ margin:0; font-size:24px; line-height:1.15; word-break:break-word; }
+  @media (min-width:700px){ .mtop h1{ font-size:32px; } }
+  .mtop .meta{ color:var(--muted); font-size:14px; margin-top:6px; }
+  .knapper{ display:flex; gap:10px; flex-wrap:wrap; padding:0 14px 8px; }
+  .btn{ border:1px solid var(--line); background:var(--panel2); border-radius:12px; padding:10px 15px; cursor:pointer; font-weight:600; }
+  .btn.primaer{ background:var(--acc); color:#1a0710; border-color:var(--acc); }
+  .btn.lille{ padding:7px 12px; font-size:14px; font-weight:500; }
+  .btn:disabled{ opacity:.5; cursor:default; }
+  .numre{ padding:4px 6px 10px; max-width:1000px; }
+  .nr{ display:flex; gap:12px; align-items:center; padding:8px; border-radius:10px; cursor:pointer; }
+  .nr:hover{ background:var(--panel); }
+  .nr .nn{ width:26px; text-align:right; color:var(--muted); font-size:14px; flex:none; font-variant-numeric:tabular-nums; }
+  .nr .mini{ width:42px; height:42px; border-radius:6px; overflow:hidden; flex:none; background:var(--panel2); }
+  .nr .mini img{ width:100%; height:100%; object-fit:cover; display:block; }
+  .nr .nt{ flex:1; min-width:0; }
+  .nr .nt div{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .nr .nt .a{ color:var(--muted); font-size:13px; }
+  .nr .d{ color:var(--muted); font-size:13px; flex:none; font-variant-numeric:tabular-nums; }
+  .nr .mere{ background:none; border:0; color:var(--muted); font-size:20px; cursor:pointer; padding:4px 8px; flex:none; line-height:1; }
+  .nr.spiller .nt div:first-child, .nr.spiller .nn{ color:var(--acc); font-weight:600; }
+  .disk{ font-size:13px; color:var(--muted); padding:12px 8px 2px; font-weight:600; }
+
+  /* ---------- minispiller ---------- */
+  #mini{ position:fixed; left:8px; right:8px; bottom:calc(8px + var(--bund)); z-index:50; background:#2a2438; border:1px solid #3b3450; border-radius:14px; padding:8px 10px; display:flex; gap:10px; align-items:center; box-shadow:0 8px 24px rgba(0,0,0,.55); cursor:pointer; max-width:720px; margin:0 auto; overflow:hidden; }
+  #mini .mc{ width:44px; height:44px; border-radius:8px; overflow:hidden; flex:none; background:var(--panel2); }
+  #mini .mc img{ width:100%; height:100%; object-fit:cover; display:block; }
+  #mini .mt{ flex:1; min-width:0; }
+  #mini .mt div{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #mini .mt .a{ color:var(--muted); font-size:13px; }
+  #mini button{ background:none; border:0; font-size:24px; width:42px; height:42px; cursor:pointer; flex:none; }
+  #mini .linje{ position:absolute; left:0; right:0; bottom:0; height:3px; background:rgba(255,255,255,.1); }
+  #mini .linje i{ display:block; height:100%; background:var(--acc); }
+
+  /* ---------- stor afspiller ---------- */
+  #spiller{ position:fixed; inset:0; z-index:60; background:var(--bg); overflow-y:auto; -webkit-overflow-scrolling:touch; }
+  #spiller .bag{ position:fixed; inset:-40px; background:center/cover no-repeat; filter:blur(40px) brightness(.35) saturate(1.2); z-index:-1; }
+  .sp{ max-width:520px; margin:0 auto; padding:calc(10px + var(--top)) 20px calc(30px + var(--bund)); position:relative; }
+  .sptop{ display:flex; align-items:center; gap:10px; }
+  .sptop .x{ background:rgba(255,255,255,.08); border:0; width:40px; height:40px; border-radius:50%; font-size:20px; cursor:pointer; }
+  .sptop .fra{ flex:1; text-align:center; font-size:12px; color:var(--muted); min-width:0; }
+  .sptop .fra b{ display:block; color:var(--txt); font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .stor{ margin:22px auto 18px; width:min(100%, 420px, 52vh); }
+  .stor .cover{ border-radius:14px; box-shadow:0 14px 40px rgba(0,0,0,.6); }
+  .sptitel{ font-size:22px; font-weight:700; line-height:1.2; }
+  .spunder{ color:var(--muted); font-size:15px; margin-top:4px; cursor:pointer; }
+  .spunder:hover{ color:var(--acc2); }
+  input[type=range]{ width:100%; accent-color:var(--acc); }
+  .tider{ display:flex; justify-content:space-between; font-size:12px; color:var(--muted); font-variant-numeric:tabular-nums; }
+  .styring{ display:flex; justify-content:space-between; align-items:center; margin:12px 0 10px; }
+  .styring button{ background:none; border:0; cursor:pointer; font-size:26px; width:52px; height:52px; border-radius:50%; position:relative; }
+  .styring .stor-knap{ width:72px; height:72px; background:var(--acc); color:#1a0710; font-size:30px; }
+  .styring .slaa{ font-size:20px; opacity:.45; }
+  .styring .slaa.on{ opacity:1; color:var(--acc); }
+  .styring .slaa sup{ position:absolute; top:10px; right:8px; font-size:10px; font-weight:700; }
+  .udgang{ display:flex; gap:10px; align-items:center; justify-content:center; margin:8px 0; flex-wrap:wrap; }
+  .udgang .btn{ background:rgba(255,255,255,.08); border-color:transparent; }
+  .udgang .btn.cast{ background:var(--acc); color:#1a0710; }
+  .vol{ display:flex; gap:8px; align-items:center; margin:6px 0; } .vol input{ flex:1; }
+  .koe h3{ font-size:15px; margin:22px 0 6px; display:flex; justify-content:space-between; align-items:center; }
+  .koe .nr{ padding:6px; }
+
+  /* ---------- dialoger ---------- */
+  .dialog{ position:fixed; inset:0; z-index:70; background:rgba(0,0,0,.6); display:flex; align-items:flex-end; justify-content:center; }
+  @media (min-width:700px){ .dialog{ align-items:center; } }
+  .dboks{ background:var(--panel); width:100%; max-width:560px; max-height:90vh; overflow-y:auto; border-radius:18px 18px 0 0; padding:18px 18px calc(18px + var(--bund)); }
+  @media (min-width:700px){ .dboks{ border-radius:18px; } }
+  .dboks h2{ margin:0 0 12px; font-size:18px; display:flex; justify-content:space-between; align-items:center; gap:10px; }
+  .dboks h2 span{ min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .dboks h3{ font-size:15px; margin:18px 0 6px; }
+  .dboks .x{ background:none; border:0; font-size:22px; cursor:pointer; color:var(--muted); flex:none; }
+  .valg{ display:flex; align-items:center; gap:12px; padding:12px; border-radius:12px; cursor:pointer; width:100%; text-align:left; background:none; border:0; font-size:15px; }
+  .valg:hover{ background:var(--panel2); }
+  .valg .ik{ font-size:20px; width:28px; text-align:center; flex:none; }
+  .valg.on{ color:var(--acc); font-weight:600; }
+  .valg .muted{ display:block; }
+  .felt{ display:flex; gap:8px; margin:6px 0; }
+  .felt input{ flex:1; min-width:0; }
+  .statusgrid{ display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .stat{ background:var(--panel2); border-radius:12px; padding:10px 12px; }
+  .stat b{ display:block; font-size:20px; }
+  .progress{ height:6px; background:var(--panel2); border-radius:3px; overflow:hidden; margin:6px 0; }
+  .progress i{ display:block; height:100%; background:var(--acc); transition:width .4s; }
+  ol.trin{ padding-left:20px; margin:6px 0; color:var(--muted); font-size:14px; } ol.trin li{ margin:4px 0; }
+  code{ background:var(--panel2); padding:1px 5px; border-radius:5px; font-size:13px; }
+  label.tjek{ display:flex; gap:10px; align-items:center; margin:8px 0; cursor:pointer; }
+  #toast{ position:fixed; left:50%; bottom:calc(100px + var(--bund)); transform:translateX(-50%); background:#3a3350; padding:10px 16px; border-radius:12px; z-index:90; box-shadow:0 6px 20px rgba(0,0,0,.5); font-size:14px; max-width:90vw; transition:opacity .25s; }
+</style>
+</head>
+<body>
+<header>
+  <div class="toprow">
+    <div class="logo" id="logo">🎵 Juke<span>box</span></div>
+    <div class="soeg"><span class="ik">🔍</span><input id="soeg" type="search" placeholder="Søg kunstner, album, sang …" autocomplete="off" enterkeyhint="search"><button class="ryd hidden" id="ryd" aria-label="Ryd">✕</button><div id="forslag" class="hidden"></div></div>
+    <button class="ikonknap" id="indstKnap" aria-label="Indstillinger">⚙️</button>
+  </div>
+  <div class="chips" id="chips"></div>
+</header>
+<div id="syncBar" class="hidden"></div>
+<main id="main"></main>
+
+<div id="mini" class="hidden"></div>
+<div id="spiller" class="hidden"></div>
+<div id="dialog" class="dialog hidden"></div>
+<div id="toast" class="hidden"></div>
+
+<script>
+(function(){
+  "use strict";
+  const VERSION = "1.0.0";
+  const $ = id => document.getElementById(id);
+  const ls = { get(k,d){ try{ const v=localStorage.getItem(k); return v==null?d:JSON.parse(v); }catch(e){ return d; } }, set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} } };
+  function el(tag, attrs, ...kids){
+    const e=document.createElement(tag);
+    if(attrs) for(const [k,v] of Object.entries(attrs)){
+      if(v==null || v===false) continue;
+      if(k.startsWith("on")) e.addEventListener(k.slice(2), v);
+      else if(k==="style" && typeof v==="object") Object.assign(e.style, v);
+      else e.setAttribute(k, v===true?"":v);
+    }
+    for(const k of kids.flat()){ if(k==null||k===false) continue; e.append(k.nodeType? k : document.createTextNode(String(k))); }
+    return e;
+  }
+  let toastT=null;
+  function toast(t){ const b=$("toast"); b.textContent=t; b.classList.remove("hidden"); b.style.opacity=1; clearTimeout(toastT); toastT=setTimeout(()=>{ b.style.opacity=0; setTimeout(()=>b.classList.add("hidden"),300); },2600); }
+  const tid = s => { s=Math.max(0,Math.floor(s||0)); const h=Math.floor(s/3600), m=Math.floor(s%3600/60), x=s%60; return (h? h+":"+String(m).padStart(2,"0") : m)+":"+String(x).padStart(2,"0"); };
+  const antal = (n, en, flere) => n+" "+(n===1? en : flere);
+  const varighed = s => { const m=Math.max(1,Math.round((s||0)/60)); return m>=60? Math.floor(m/60)+" t "+(m%60? (m%60)+" min":"") : m+" min"; };
+  const farve = s => { let h=0; for(const c of (s||"")) h=(h*31+c.charCodeAt(0))%360; return `linear-gradient(160deg,hsl(${h} 50% 34%),hsl(${(h+50)%360} 55% 14%))`; };
+  const fold = s => (s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/æ/g,"ae").replace(/ø/g,"o").replace(/å/g,"aa");
+  const coverUrl = c => c? "/api/jukebox/cover/"+c : null;
+  const bland = a => { a=a.slice(); for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; };
+  const post = (path, body) => api(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body||{})});
+
+  // ================= DATA =================
+  let bib=null, M={}, N={}, status=ls.get("jb_status",null), mig=ls.get("jb_mig",null);
+  let playlister=ls.get("jb_pl",[]);
+  let alleCache=new Map();
+  function indexer(){
+    M={}; N={}; alleCache=new Map();
+    if(!bib) return;
+    for(const m of bib.mapper){ M[m.id]=m; m._s=fold(m.navn); }
+    for(const n of bib.numre){ N[n.id]=n; const m=M[n.m]; n._s=fold([n.t,n.a,n.aa,n.al,m&&m.navn].join(" ")); }
+    for(const m of bib.mapper){ m.n=m.n.filter(i=>N[i]); m.u=m.u.filter(i=>M[i]); }
+    // Til søgeforslag: album/CD'er (mapper med musik), kunstnere og sangtitler
+    kunstnere=new Map();
+    for(const n of bib.numre){ n._t=fold(n.t); for(const a of [n.a,n.aa]){ if(!a) continue; const k=fold(a); const x=kunstnere.get(k)||{navn:a,antal:0,k}; x.antal++; kunstnere.set(k,x); } }
+    for(const m of bib.mapper){ if(!m.n.length) continue; const al=new Set(m.n.map(i=>N[i].al).filter(Boolean)); m._k=fold([m.navn,mappeKunstner(m),...al].join(" ")); }
+  }
+  let kunstnere=new Map();
+  async function laesBib(){
+    try{ const c=await caches.open("jukebox-data"); const r=await c.match("/jukebox-app/__bib"); if(r) return await r.json(); }catch(e){}
+    return null;
+  }
+  async function gemBib(tekst){ try{ const c=await caches.open("jukebox-data"); await c.put("/jukebox-app/__bib", new Response(tekst,{headers:{"Content-Type":"application/json"}})); }catch(e){} }
+
+  function alleNumre(mid, d){
+    if(alleCache.has(mid)) return alleCache.get(mid);
+    const m=M[mid]; if(!m || (d||0)>12) return [];
+    const ud=m.n.concat(...m.u.map(u=>alleNumre(u,(d||0)+1)));
+    alleCache.set(mid, ud); return ud;
+  }
+  function mappeCover(mid){ let m=M[mid], d=0; while(m && d<8){ if(m.c) return m.c; m=M[m.f]; d++; } return null; }
+  const nummerCover = nid => { const n=N[nid]; return n? mappeCover(n.m) : null; };
+  function hyppigst(liste){ const t={}; let b=null; for(const x of liste){ if(!x) continue; t[x]=(t[x]||0)+1; if(!b||t[x]>t[b]) b=x; } return b; }
+  function mappeKunstner(m){ return hyppigst(m.n.map(i=>N[i].aa||N[i].a)); }
+  function mappeAar(m){ return m.aar || hyppigst(m.n.map(i=>N[i].aar)); }
+
+  function coverEl(c, cc, navn, ekstra){
+    const b=el("div",{class:"cover"+(ekstra?" "+ekstra:"")});
+    const ingen=()=>{ b.className="cover"; b.innerHTML=""; b.append(el("div",{class:"ingen",style:{background:farve(navn)}},el("span",{class:"note"},"♪"),navn||"")); };
+    if(c){ const im=el("img",{src:coverUrl(c),loading:"lazy",alt:""}); im.onerror=ingen; b.append(im); }
+    else if(cc && cc.length){
+      if(cc.length<4){ const im=el("img",{src:coverUrl(cc[0]),loading:"lazy",alt:""}); im.onerror=ingen; b.append(im); }
+      else{ b.classList.add("mosaik"); for(const x of cc.slice(0,4)) b.append(el("img",{src:coverUrl(x),loading:"lazy",alt:""})); }
+    } else ingen();
+    return b;
+  }
+  const mappeCoverEl = m => coverEl(m.c, m.c? null : m.cc, m.navn);
+
+  // ================= VISNING =================
+  let rute={v:"hjem"}, q="", sort=ls.get("jb_sort","navn");
+  function gaaTil(h){ if(location.hash!==h){ history.pushState(null,"",h||location.pathname); } route(); }
+  function mappeKort(m){
+    const ialt=alleNumre(m.id).length;
+    const under = m.u.length && !m.n.length ? m.u.length+(m.u.length===1?" mappe":" mapper") : (mappeKunstner(m) || antal(ialt,"nummer","numre"));
+    return el("div",{class:"kort",onclick:()=>gaaTil("#m/"+m.id)}, mappeCoverEl(m),
+      el("button",{class:"spilknap",type:"button","aria-label":"Afspil",onclick:e=>{ e.stopPropagation(); spilListe(alleNumre(m.id),0,{navn:m.navn,mid:m.id}); }},"▶"),
+      el("div",{class:"titel"},m.navn), el("div",{class:"under"},under));
+  }
+  function plCover(p){
+    const cs=[]; for(const i of p.numre||[]){ const c=nummerCover(i); if(c && !cs.includes(c)) cs.push(c); if(cs.length===4) break; }
+    return coverEl(null, cs, p.navn);
+  }
+  function plKort(p){
+    return el("div",{class:"kort",onclick:()=>gaaTil("#p/"+p.id)}, plCover(p),
+      el("div",{class:"titel"},p.navn), el("div",{class:"under"},antal((p.numre||[]).length,"nummer","numre")+(mig&&p.ejer!==mig.id? " · "+(p.ejerNavn||"delt") : p.delt? " · delt":"")));
+  }
+  function raekke(titel, kort, seAlle){
+    if(!kort.length) return null;
+    return el("section",{class:"raekke"}, el("h2",null,titel, seAlle? el("button",{type:"button",onclick:seAlle},"Se alle ›"):null), el("div",{class:"rul"},kort));
+  }
+  function nummerRaekke(nid, idx, liste, kontekst, opt){
+    const n=N[nid]; if(!n) return null;
+    const o=opt||{};
+    const visNr = o.visNr ? (n.n||n.fn||idx+1) : null;
+    const under=[]; if(o.visKunstner!==false && (n.a)) under.push(n.a); if(o.visAlbum) under.push(n.al || (M[n.m]&&M[n.m].navn));
+    const r=el("div",{class:"nr"+(spilNid()===nid?" spiller":""),"data-n":nid,onclick:()=>spilListe(liste,idx,kontekst)},
+      o.visNr? el("span",{class:"nn"},visNr) : el("div",{class:"mini"}, (()=>{ const c=nummerCover(nid); if(!c) return el("div",{style:{width:"100%",height:"100%",background:farve(n.t)}}); const im=el("img",{src:coverUrl(c),loading:"lazy",alt:""}); return im; })()),
+      el("div",{class:"nt"},el("div",null,n.t), under.length? el("div",{class:"a"},under.join(" · ")):null),
+      el("span",{class:"d"},n.s? tid(n.s):""),
+      el("button",{class:"mere",type:"button","aria-label":"Mere",onclick:e=>{ e.stopPropagation(); nummerMenu(nid, o.menu); }},"⋯"));
+    return r;
+  }
+  function markerSpiller(){ const cur=spilNid(); document.querySelectorAll(".nr[data-n]").forEach(r=>r.classList.toggle("spiller", r.dataset.n===cur)); }
+
+  function renderChips(){
+    const c=$("chips"); c.innerHTML="";
+    const v = q? "" : rute.v;
+    const chip=(t,h,on)=>el("button",{class:"chip",type:"button","aria-pressed":String(!!on),onclick:()=>{ if(q) rydSoeg(); gaaTil(h); }},t);
+    c.append(chip("🏠 Hjem","",v==="hjem"), chip("🎶 Playlister","#pl",v==="pl"||v==="p"), chip("💿 Alle album","#alle",v==="alle"), chip("🆕 Nyligt tilføjet","#nye",v==="nye"), chip("🕘 Senest afspillet","#senest",v==="senest"));
+  }
+  function banners(){
+    const ud=[]; if(!status) return ud;
+    if(!status.stiFindes) ud.push(el("div",{class:"banner"},el("h3",null,"📁 Musikmappen er ikke fundet"),
+      el("p",null,"Jukebox leder efter musikken i ",el("code",null,status.sti||"?"),". NAS'en skal være tilføjet som netværkslager i Home Assistant."),
+      el("button",{class:"btn lille",type:"button",onclick:()=>aabnIndst()},"Sådan gør du")));
+    else if(status.status&&status.status.fejl) ud.push(el("div",{class:"banner"},el("h3",null,"⚠️ Problem med musikmappen"),el("p",null,status.status.fejl)));
+    const s=(status&&status.status)||{};
+    if(s.scanner) ud.push(el("div",{class:"banner"},el("h3",null,"🔎 Gennemgår NAS'en …"),el("p",null,"Første gang kan det tage et par minutter.")));
+    else if(s.tags && s.tagsIalt) ud.push(el("div",{class:"banner"},el("h3",null,`🏷️ Læser kunstner og titler … ${s.tagsFaerdig} af ${s.tagsIalt}`),
+      el("div",{class:"progress"},el("i",{style:{width:(s.tagsFaerdig/s.tagsIalt*100)+"%"}})),el("p",null,"Du kan godt bruge appen og spille musik imens.")));
+    else if(s.covers && s.coversIalt) ud.push(el("div",{class:"banner"},el("h3",null,`🖼️ Finder covers på nettet … ${s.coversFaerdig} af ${s.coversIalt}`),
+      el("div",{class:"progress"},el("i",{style:{width:(s.coversFaerdig/s.coversIalt*100)+"%"}})),el("p",null,"Billederne dukker op hen ad vejen.")));
+    return ud;
+  }
+  const gemtY={};
+  let vistNoegle=null;
+  function render(){
+    if(vistNoegle!=null) gemtY[vistNoegle]=window.scrollY;
+    renderChips();
+    const m=$("main"); m.innerHTML="";
+    m.append(el("div",{id:"bannere"},...banners()));
+    if(!bib || !bib.mapper || !bib.mapper.length){
+      m.append(el("div",{class:"tom"}, !bib? "Henter …" : "Der er ikke fundet noget musik endnu. Tryk ⚙️ for at se indstillingerne."));
+    } else if(q) visSoeg(m);
+    else if(rute.v==="m") visMappe(m, rute.id);
+    else if(rute.v==="p") visPlayliste(m, rute.id);
+    else if(rute.v==="pl") visPlaylister(m);
+    else if(rute.v==="alle") visAlle(m,false);
+    else if(rute.v==="nye") visAlle(m,true);
+    else if(rute.v==="senest") visSenest(m);
+    else visHjem(m);
+    const k=(q?"q:":"")+location.hash; const ny=k!==vistNoegle; vistNoegle=k;
+    if(ny) window.scrollTo(0, gemtY[k]||0);
+  }
+  function renderBannere(){ const b=$("bannere"); if(b){ b.innerHTML=""; b.append(...banners()); } }
+
+  function albumListe(){ return bib.mapper.filter(m=>m.n.length && m.id!==bib.rod); }
+  function senesteMapper(){ return ls.get("jb_senest",[]).map(id=>M[id]).filter(Boolean); }
+  function visHjem(m){
+    const rod=M[bib.rod];
+    const add=x=>{ if(x) m.append(x); };
+    add(raekke("🕘 Senest afspillet", senesteMapper().slice(0,20).map(mappeKort), ()=>gaaTil("#senest")));
+    add(raekke("🆕 Nyligt tilføjet", albumListe().sort((a,b)=>b.t-a.t).slice(0,24).map(mappeKort), ()=>gaaTil("#nye")));
+    const pls=playlister.map(plKort); pls.push(nyPlKort());
+    add(raekke("🎶 Playlister", pls, ()=>gaaTil("#pl")));
+    if(rod){
+      m.append(el("div",{class:"overskrift"},el("span",null,"📁 Mapper"), el("span",{class:"muted"},alleNumre(rod.id).length+" numre")));
+      m.append(el("div",{class:"gitter"}, rod.u.map(i=>mappeKort(M[i]))));
+      if(rod.n.length){ m.append(el("div",{class:"overskrift"},"Løse numre")); m.append(el("div",{class:"numre"}, rod.n.map((i,x)=>nummerRaekke(i,x,rod.n,{navn:rod.navn,mid:rod.id})))); }
+    }
+  }
+  function nyPlKort(){
+    return el("div",{class:"kort",onclick:()=>nyPlayliste()}, el("div",{class:"cover"},el("div",{class:"ingen",style:{background:"var(--panel2)",alignItems:"center",justifyContent:"center",fontSize:"40px"}},"＋")),
+      el("div",{class:"titel"},"Ny playliste"));
+  }
+  function visAlle(m, nyeste){
+    let l=albumListe();
+    const s = nyeste? "nyeste" : sort;
+    if(s==="nyeste") l.sort((a,b)=>b.t-a.t);
+    else if(s==="kunstner") l.sort((a,b)=>(mappeKunstner(a)||"~").localeCompare(mappeKunstner(b)||"~","da",{numeric:true})||a.navn.localeCompare(b.navn,"da",{numeric:true}));
+    else l.sort((a,b)=>a.navn.localeCompare(b.navn,"da",{numeric:true}));
+    m.append(el("div",{class:"sortering"},el("h1",null,nyeste?"Nyligt tilføjet":"Alle album ("+l.length+")"),
+      nyeste? null : el("select",{onchange:e=>{ sort=e.target.value; ls.set("jb_sort",sort); render(); }},
+        [["navn","Navn A–Å"],["kunstner","Kunstner"],["nyeste","Nyeste på NAS'en"]].map(([v,t])=>el("option",{value:v,selected:sort===v},t)))));
+    if(nyeste) l=l.slice(0,120);
+    m.append(el("div",{class:"gitter"},l.map(mappeKort)));
+  }
+  function visSenest(m){
+    const l=senesteMapper();
+    m.append(el("div",{class:"sortering"},el("h1",null,"Senest afspillet"), l.length? el("button",{class:"btn lille",type:"button",onclick:()=>{ ls.set("jb_senest",[]); render(); }},"Ryd"):null));
+    m.append(l.length? el("div",{class:"gitter"},l.map(mappeKort)) : el("div",{class:"tom"},"Du har ikke spillet noget endnu."));
+  }
+  function visSoeg(m){
+    const ord=fold(q).split(/\s+/).filter(Boolean);
+    const mapper=bib.mapper.filter(x=>x.id!==bib.rod && ord.every(o=>x._s.includes(o))).slice(0,60);
+    const numre=bib.numre.filter(n=>ord.every(o=>n._s.includes(o))).slice(0,400).map(n=>n.id);
+    m.append(el("div",{class:"sortering"},el("h1",null,`Søgning: “${q}”`)));
+    if(!mapper.length && !numre.length){ m.append(el("div",{class:"tom"},"Ingen mapper eller sange matcher.")); return; }
+    if(mapper.length){ m.append(el("div",{class:"overskrift"},"Mapper og album")); m.append(el("div",{class:"rul"},mapper.map(mappeKort))); }
+    if(numre.length){
+      m.append(el("div",{class:"overskrift"},el("span",null,"Sange ("+numre.length+(numre.length===400?"+":"")+")"),
+        el("button",{class:"btn lille",type:"button",onclick:()=>spilListe(numre,0,{navn:"Søgning: "+q})},"▶ Afspil alle")));
+      m.append(el("div",{class:"numre"},numre.map((i,x)=>nummerRaekke(i,x,numre,{navn:"Søgning: "+q},{visAlbum:true}))));
+    }
+  }
+  function stiEl(mid){
+    const dele=[]; let x=M[mid], d=0;
+    while(x && d<20){ dele.unshift(x); x=M[x.f]; d++; }
+    const ud=el("div",{class:"sti"});
+    dele.forEach((p,i)=>{ if(i) ud.append(el("span",null,"›")); ud.append(i===dele.length-1? el("span",null,p.navn) : el("a",{onclick:()=>gaaTil(p.id===bib.rod?"":"#m/"+p.id)},p.navn)); });
+    return ud;
+  }
+  function visMappe(m, mid){
+    const x=M[mid]; if(!x){ m.append(el("div",{class:"tom"},"Mappen findes ikke længere.")); return; }
+    const alle=alleNumre(mid), kont={navn:x.navn,mid};
+    const kunstner=mappeKunstner(x), aar=mappeAar(x);
+    const meta=[]; if(kunstner) meta.push(kunstner); if(aar) meta.push(aar);
+    if(x.u.length) meta.push(x.u.length+(x.u.length===1?" mappe":" mapper"));
+    meta.push(alle.length+(alle.length===1?" nummer":" numre")); const sek=alle.reduce((s,i)=>s+(N[i].s||0),0); if(sek) meta.push(varighed(sek));
+    m.append(stiEl(mid));
+    m.append(el("div",{class:"mtop"}, mappeCoverEl(x), el("div",{style:{minWidth:0}}, el("h1",null,x.navn), el("div",{class:"meta"},meta.join(" · ")))));
+    if(alle.length) m.append(el("div",{class:"knapper"},
+      el("button",{class:"btn primaer",type:"button",onclick:()=>spilListe(alle,0,kont)},"▶ Afspil"),
+      el("button",{class:"btn",type:"button",onclick:()=>spilListe(alle,0,kont,true)},"🔀 Bland"),
+      el("button",{class:"btn",type:"button",onclick:()=>listeMenu(alle, x.navn)},"⋯ Mere")));
+    if(x.u.length){ if(x.n.length) m.append(el("div",{class:"overskrift"},"Mapper")); m.append(el("div",{class:"gitter"},x.u.map(i=>mappeKort(M[i])))); }
+    if(x.n.length){
+      if(x.u.length) m.append(el("div",{class:"overskrift"},"Numre"));
+      const box=el("div",{class:"numre"}); let disk=null;
+      const flereDiske = new Set(x.n.map(i=>N[i].d||1)).size>1;
+      const sammeKunstner = x.n.every(i=>(N[i].a||"")===(N[x.n[0]].a||""));
+      x.n.forEach((i,ix)=>{ const d=N[i].d||1; if(flereDiske && d!==disk){ disk=d; box.append(el("div",{class:"disk"},"CD "+d)); }
+        box.append(nummerRaekke(i,ix,x.n,kont,{visNr:true,visKunstner:!sammeKunstner})); });
+      m.append(box);
+    }
+  }
+  function visPlaylister(m){
+    m.append(el("div",{class:"sortering"},el("h1",null,"Playlister"),el("button",{class:"btn lille primaer",type:"button",onclick:()=>nyPlayliste()},"＋ Ny playliste")));
+    if(!playlister.length){ m.append(el("div",{class:"tom"},"Du har ingen playlister endnu. Tryk ⋯ ud for en sang eller en mappe og vælg “Føj til playliste”.")); return; }
+    m.append(el("div",{class:"gitter"},playlister.map(plKort)));
+  }
+  function visPlayliste(m, pid){
+    const p=playlister.find(x=>x.id===pid); if(!p){ m.append(el("div",{class:"tom"},"Playlisten findes ikke.")); return; }
+    const egen = mig && p.ejer===mig.id;
+    const ids=(p.numre||[]).filter(i=>N[i]);
+    const sek=ids.reduce((s,i)=>s+(N[i].s||0),0);
+    const kont={navn:p.navn,pid};
+    m.append(el("div",{class:"sti"},el("a",{onclick:()=>gaaTil("#pl")},"Playlister")));
+    m.append(el("div",{class:"mtop"}, plCover(p), el("div",{style:{minWidth:0}}, el("div",{class:"muted"},egen? (p.delt?"Din playliste · delt med alle":"Din playliste") : "Delt af "+(p.ejerNavn||"en anden")),
+      el("h1",null,p.navn), el("div",{class:"meta"},ids.length+" numre"+(sek?" · "+varighed(sek):"")+((p.numre||[]).length>ids.length? " · "+((p.numre||[]).length-ids.length)+" findes ikke længere":"")))));
+    m.append(el("div",{class:"knapper"},
+      ids.length? el("button",{class:"btn primaer",type:"button",onclick:()=>spilListe(ids,0,kont)},"▶ Afspil") : null,
+      ids.length? el("button",{class:"btn",type:"button",onclick:()=>spilListe(ids,0,kont,true)},"🔀 Bland") : null,
+      egen? el("button",{class:"btn",type:"button",onclick:()=>plIndst(p)},"✎ Ret") : null));
+    if(!ids.length){ m.append(el("div",{class:"tom"},"Playlisten er tom. Tryk ⋯ ud for en sang eller mappe og vælg “Føj til playliste”.")); return; }
+    m.append(el("div",{class:"numre"}, ids.map((i,x)=>nummerRaekke(i,x,ids,kont,{visAlbum:true,menu:egen? {pl:p, idx:x}: null}))));
+  }
+
+  // ================= MENUER OG DIALOGER =================
+  function dialog(titel, ...indhold){
+    const d=$("dialog"); d.innerHTML="";
+    d.append(el("div",{class:"dboks",onclick:e=>e.stopPropagation()}, el("h2",null,el("span",null,titel),el("button",{class:"x",type:"button",onclick:lukDialog},"✕")), ...indhold));
+    d.classList.remove("hidden"); d.onclick=lukDialog;
+  }
+  function lukDialog(){ $("dialog").classList.add("hidden"); $("dialog").innerHTML=""; }
+  const valg=(ik,tekst,fn,under,on)=>el("button",{class:"valg"+(on?" on":""),type:"button",onclick:fn},el("span",{class:"ik"},ik),el("span",null,tekst, under? el("span",{class:"muted"},under):null));
+  function nummerMenu(nid, plInfo){
+    const n=N[nid]; if(!n) return;
+    const mid=n.m;
+    dialog(n.t,
+      el("div",{class:"muted",style:{margin:"-8px 0 8px"}},[n.a,n.al].filter(Boolean).join(" · ")),
+      valg("⏭️","Spil som det næste",()=>{ spilNaeste([nid]); lukDialog(); }),
+      valg("➕","Føj til køen",()=>{ tilfoejKoe([nid]); lukDialog(); }),
+      valg("🎶","Føj til playliste …",()=>vaelgPlayliste([nid])),
+      mid&&M[mid]? valg("📁","Gå til mappen",()=>{ lukDialog(); gaaFraSpiller("#m/"+mid); }, M[mid].navn) : null,
+      plInfo? valg("⬆️","Flyt op",()=>flytIPl(plInfo.pl,plInfo.idx,-1)) : null,
+      plInfo? valg("⬇️","Flyt ned",()=>flytIPl(plInfo.pl,plInfo.idx,1)) : null,
+      plInfo? valg("🗑️","Fjern fra playlisten",()=>fjernFraPl(plInfo.pl,plInfo.idx)) : null);
+  }
+  function listeMenu(ids, navn){
+    dialog(navn,
+      valg("⏭️","Spil som det næste",()=>{ spilNaeste(ids); lukDialog(); }, ids.length+" numre"),
+      valg("➕","Føj til køen",()=>{ tilfoejKoe(ids); lukDialog(); }),
+      valg("🎶","Føj til playliste …",()=>vaelgPlayliste(ids)));
+  }
+  function vaelgPlayliste(ids){
+    const egne=playlister.filter(p=>mig && (p.ejer===mig.id || (p.delt&&p.alleMaa)));
+    dialog("Føj "+(ids.length===1?"sangen":ids.length+" numre")+" til …",
+      valg("＋","Ny playliste",()=>nyPlayliste(ids)),
+      ...egne.map(p=>valg("🎶",p.navn,async()=>{
+        try{ const r=await post("/api/jukebox/playlister",{handling:"tilfoej",id:p.id,numre:ids}); if(!r.ok) throw new Error((await r.json()).message);
+          toast("Føjet til “"+p.navn+"”"); lukDialog(); hentPl(); }catch(e){ toast(e.message||"Kunne ikke gemme"); }
+      }, (p.numre||[]).length+" numre")));
+  }
+  function nyPlayliste(ids){
+    const inp=el("input",{type:"text",placeholder:"Navn på playlisten",maxlength:"80"});
+    const gem=async()=>{
+      try{ const r=await post("/api/jukebox/playlister",{handling:"gem",navn:inp.value.trim()||"Ny playliste",numre:ids||[]}); const j=await r.json(); if(!r.ok) throw new Error(j.message);
+        lukDialog(); await hentPl(); toast(ids&&ids.length? "Playlisten er lavet":"Playlisten er lavet – tilføj sange med ⋯"); if(!ids) gaaTil("#p/"+j.id); }catch(e){ toast(e.message||"Kunne ikke gemme"); }
+    };
+    inp.addEventListener("keydown",e=>{ if(e.key==="Enter") gem(); });
+    dialog("Ny playliste", el("div",{class:"felt"},inp,el("button",{class:"btn primaer",type:"button",onclick:gem},"Gem")));
+    setTimeout(()=>inp.focus(),50);
+  }
+  async function gemPl(p, aendr){
+    try{ const r=await post("/api/jukebox/playlister",Object.assign({handling:"gem",id:p.id},aendr)); if(!r.ok) throw new Error((await r.json()).message);
+      Object.assign(p, aendr); ls.set("jb_pl",playlister); render(); hentPl(); return true; }catch(e){ toast(e.message||"Kunne ikke gemme"); return false; }
+  }
+  function flytIPl(p, i, ret){ const l=(p.numre||[]).slice(); const j=i+ret; if(j<0||j>=l.length) return lukDialog(); [l[i],l[j]]=[l[j],l[i]]; lukDialog(); gemPl(p,{numre:l}); }
+  function fjernFraPl(p, i){ const l=(p.numre||[]).slice(); l.splice(i,1); lukDialog(); gemPl(p,{numre:l}); }
+  function plIndst(p){
+    const inp=el("input",{type:"text",value:p.navn,maxlength:"80"});
+    const delt=el("input",{type:"checkbox"}); delt.checked=!!p.delt;
+    const alle=el("input",{type:"checkbox"}); alle.checked=!!p.alleMaa;
+    dialog("Ret playliste",
+      el("div",{class:"felt"},inp),
+      el("label",{class:"tjek"},delt,"Del med alle i huset (de kan se og afspille den)"),
+      el("label",{class:"tjek"},alle,"De andre må også tilføje sange"),
+      el("div",{class:"knapper",style:{padding:"10px 0 0"}},
+        el("button",{class:"btn primaer",type:"button",onclick:async()=>{ if(await gemPl(p,{navn:inp.value.trim()||p.navn,delt:delt.checked,alleMaa:alle.checked})) lukDialog(); }},"Gem"),
+        el("button",{class:"btn",type:"button",onclick:async()=>{ if(!confirm("Slet playlisten “"+p.navn+"”? Sangene på NAS'en bliver ikke rørt.")) return;
+          try{ const r=await post("/api/jukebox/playlister",{handling:"slet",id:p.id}); if(!r.ok) throw 0; lukDialog(); playlister=playlister.filter(x=>x.id!==p.id); ls.set("jb_pl",playlister); gaaTil("#pl"); }catch(e){ toast("Kunne ikke slette"); } }},"🗑️ Slet")));
+  }
+
+  // ================= AFSPILNING =================
+  // Køen: hvilke numre, hvor langt vi er, blandet/gentag. Udgang: denne enhed (null) eller en højttaler.
+  let sp = Object.assign({koe:[], orig:null, i:0, pos:0, gentag:"ingen", bland:false, kilde:null}, ls.get("jb_spil",{}));
+  let udgang = ls.get("jb_udgang", null);   // {id, navn}
+  let castSt = null;                          // seneste status fra højttaleren
+  const lyd = new Audio(); lyd.preload="auto";
+  // iPhone tillader kun lyd, der startes direkte af et tryk. Afspilleren "låses op" med et lille stykke stilhed,
+  // mens adressen til sangen hentes – så må den spille bagefter.
+  const STILHED="data:audio/wav;base64,UklGRmQGAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YUAGAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+  let laastOp=false;
+  const erStilhed = () => (lyd.getAttribute("src")||"").startsWith("data:");
+  function laasOp(){ if(laastOp) return; laastOp=true; try{ lyd.src=STILHED; const p=lyd.play(); if(p) p.catch(()=>{}); }catch(e){} }
+  let urls={}, urlGyldig=0;
+  const spilNid = () => sp.koe[sp.i] || null;
+  function gemSp(){ ls.set("jb_spil",{koe:sp.koe.slice(0,3000),orig:sp.orig?sp.orig.slice(0,3000):null,i:sp.i,pos:sp.pos,gentag:sp.gentag,bland:sp.bland,kilde:sp.kilde}); }
+  async function hentUrls(ids){
+    if(Date.now()>urlGyldig){ urls={}; }
+    const mangler=ids.filter(i=>i && !urls[i]); if(!mangler.length) return;
+    const r=await post("/api/jukebox/afspil",{ids:mangler.slice(0,300)}); if(!r.ok) throw new Error("afspil "+r.status);
+    const j=await r.json(); Object.assign(urls,j.urls); urlGyldig=j.gyldig||Date.now()+3600e3;
+  }
+  const naesteIds = () => { const ud=[]; for(let k=0;k<12;k++){ const j=sp.i+k; if(j<sp.koe.length) ud.push(sp.koe[j]); else if(sp.gentag==="alle") ud.push(sp.koe[j%sp.koe.length]); } return ud; };
+
+  function spilListe(ids, start, kontekst, blandet){
+    ids=ids.filter(i=>N[i]); if(!ids.length) return;
+    let koe=ids.slice(), i=start||0;
+    sp.orig=null; sp.bland=!!blandet;
+    if(blandet){ sp.orig=koe.slice(); koe=bland(koe); i=0; }
+    sp.koe=koe; sp.i=i; sp.pos=0; sp.kilde=kontekst||null;
+    if(kontekst&&kontekst.mid){ const s=ls.get("jb_senest",[]).filter(x=>x!==kontekst.mid); s.unshift(kontekst.mid); ls.set("jb_senest",s.slice(0,40)); }
+    gemSp(); startNummer(0, true);
+  }
+  async function startNummer(start, ny){
+    const nid=spilNid(); if(!nid) return;
+    tegnAlt();
+    if(udgang){
+      try{
+        const r=await post(ny? "/api/jukebox/cast/afspil" : "/api/jukebox/cast/styr", ny? {enhed:udgang.id,koe:sp.koe,i:sp.i,start:start||0,gentag:sp.gentag} : {enhed:udgang.id,handling:"spring",vaerdi:sp.i});
+        const j=await r.json(); if(!r.ok) throw new Error(j.message); castSt=j; j._t=Date.now(); tegnAlt(); planCast(1500);
+      }catch(e){ toast(e.message||"Højttaleren svarede ikke"); }
+      return;
+    }
+    if(!urls[nid] || Date.now()>urlGyldig) laasOp();
+    try{
+      if(!urls[nid] || Date.now()>urlGyldig) await hentUrls(naesteIds());
+      lyd.src=urls[nid];
+      if(start>1){ const s=start; lyd.addEventListener("loadedmetadata",()=>{ try{ lyd.currentTime=s; }catch(e){} },{once:true}); }
+      await lyd.play().catch(e=>{ if(e.name!=="AbortError") throw e; });
+      hentUrls(naesteIds()).catch(()=>{});
+    }catch(e){ if(e.login) visLogin(); else if(e.name==="NotAllowedError") tegnAlt(); else toast("Kunne ikke afspille: "+(e.message||e)); }
+    mediaSession();
+  }
+  function naeste(naturlig){
+    if(!sp.koe.length) return;
+    if(udgang){ castStyr("naeste"); return; }
+    if(naturlig && sp.gentag==="en"){ lyd.currentTime=0; lyd.play(); return; }
+    let j=sp.i+1;
+    if(j>=sp.koe.length){ if(sp.gentag==="alle") j=0; else { if(naturlig){ sp.i=0; sp.pos=0; lyd.removeAttribute("src"); lyd.load(); gemSp(); tegnAlt(); } return; } }
+    sp.i=j; sp.pos=0; gemSp();
+    const nid=spilNid();
+    if(urls[nid] && Date.now()<urlGyldig){ lyd.src=urls[nid]; lyd.play().catch(()=>{}); tegnAlt(); mediaSession(); hentUrls(naesteIds()).catch(()=>{}); }
+    else startNummer(0);
+  }
+  function forrige(){
+    if(udgang){ castStyr("forrige"); return; }
+    if(lyd.currentTime>5 || sp.i===0){ lyd.currentTime=0; return; }
+    sp.i--; sp.pos=0; gemSp(); startNummer(0);
+  }
+  function spring(j){ if(j<0||j>=sp.koe.length) return; sp.i=j; sp.pos=0; gemSp(); if(udgang) castStyr("spring",j); else startNummer(0); }
+  function spilPause(){
+    if(!spilNid()) return;
+    if(udgang){ if(!castSt||(!castSt.aktiv&&!castSt.starter)) startNummer(posNu(),true); else castStyr(castSt.state==="playing"?"pause":"play"); return; }
+    if(!lyd.getAttribute("src")||erStilhed()){ startNummer(sp.pos||0); return; }
+    if(lyd.paused) lyd.play().catch(()=>startNummer(sp.pos||0)); else lyd.pause();
+  }
+  function soeg(s){ if(udgang) castStyr("seek",s); else { try{ lyd.currentTime=s; }catch(e){} } }
+  function koeAendret(){ gemSp(); if(udgang) castStyr("koe", sp.koe); tegnAlt(); if(!udgang) hentUrls(naesteIds()).catch(()=>{}); }
+  function spilNaeste(ids){ if(!sp.koe.length){ spilListe(ids,0,{navn:"Kø"}); return; } sp.koe.splice(sp.i+1,0,...ids); if(sp.orig) sp.orig.push(...ids); koeAendret(); toast(ids.length===1?"Spilles som det næste":ids.length+" numre spilles som det næste"); }
+  function tilfoejKoe(ids){ if(!sp.koe.length){ spilListe(ids,0,{navn:"Kø"}); return; } sp.koe.push(...ids); if(sp.orig) sp.orig.push(...ids); koeAendret(); toast(ids.length===1?"Føjet til køen":ids.length+" numre føjet til køen"); }
+  function fjernFraKoe(j){ if(j===sp.i) return; const nid=sp.koe[j]; sp.koe.splice(j,1); if(j<sp.i) sp.i--; if(sp.orig){ const k=sp.orig.indexOf(nid); if(k>=0) sp.orig.splice(k,1); } koeAendret(); }
+  function skiftBland(){
+    const cur=spilNid();
+    if(!sp.bland){ sp.orig=sp.koe.slice(); const rest=sp.koe.filter((_,k)=>k!==sp.i); sp.koe=[cur,...bland(rest)].filter(Boolean); sp.i=0; sp.bland=true; }
+    else { if(sp.orig&&sp.orig.length){ sp.koe=sp.orig; sp.i=Math.max(0,sp.koe.indexOf(cur)); } sp.orig=null; sp.bland=false; }
+    koeAendret();
+  }
+  function skiftGentag(){ sp.gentag = {ingen:"alle",alle:"en",en:"ingen"}[sp.gentag]||"ingen"; gemSp(); if(udgang) castStyr("gentag",sp.gentag); tegnAlt(); toast({ingen:"Gentag fra",alle:"Gentag alle",en:"Gentag denne sang"}[sp.gentag]); }
+
+  lyd.addEventListener("ended",()=>{ if(!erStilhed()) naeste(true); });
+  lyd.addEventListener("play",()=>{ if(!erStilhed()) tegnAlt(); }); lyd.addEventListener("pause",()=>{ if(erStilhed()) return; sp.pos=lyd.currentTime; gemSp(); tegnAlt(); });
+  let sidstGemt=0;
+  lyd.addEventListener("timeupdate",()=>{ if(erStilhed()) return; sp.pos=lyd.currentTime; tegnTid(); if(Date.now()-sidstGemt>5000){ sidstGemt=Date.now(); gemSp(); posState(); } });
+  lyd.addEventListener("error",()=>{ if(!lyd.getAttribute("src")||erStilhed()) return; const n=N[spilNid()]; toast("Kan ikke afspille “"+(n?n.t:"")+"” her"+(n&&/\.wma$/i.test(n.f)?" (WMA virker ikke i browseren)":"")); setTimeout(()=>naeste(false),1200); });
+
+  // ---------- skærmlås / Bluetooth-knapper ----------
+  function absUrl(u){ return u? new URL(u, location.href).href : null; }
+  function mediaSession(){
+    if(!("mediaSession" in navigator)) return;
+    const n=N[spilNid()]; if(!n) return;
+    const c=nummerCover(n.id);
+    try{ navigator.mediaSession.metadata=new MediaMetadata({title:n.t, artist:n.a||"", album:n.al||(M[n.m]&&M[n.m].navn)||"", artwork:c? [{src:absUrl(coverUrl(c)),sizes:"600x600",type:"image/jpeg"}] : []}); }catch(e){}
+  }
+  function posState(){ try{ if("mediaSession" in navigator && !udgang && lyd.duration && isFinite(lyd.duration)) navigator.mediaSession.setPositionState({duration:lyd.duration,position:Math.min(lyd.currentTime,lyd.duration),playbackRate:1}); }catch(e){} }
+  if("mediaSession" in navigator){
+    const h=(a,f)=>{ try{ navigator.mediaSession.setActionHandler(a,f); }catch(e){} };
+    h("play",()=>spilPause()); h("pause",()=>spilPause()); h("nexttrack",()=>naeste(false)); h("previoustrack",()=>forrige());
+    h("seekto",d=>{ if(d&&d.seekTime!=null) soeg(d.seekTime); });
+  }
+
+  // ---------- højttalere ----------
+  let castT=null;
+  function planCast(ms){ clearTimeout(castT); if(udgang) castT=setTimeout(hentCast, ms); }
+  async function hentCast(){
+    if(!udgang) return;
+    try{
+      const r=await api("/api/jukebox/cast/status?enhed="+encodeURIComponent(udgang.id)); const j=await r.json(); const gl=castSt; castSt=j; j._t=Date.now();
+      if(j.aktiv && j.koe){ const nyt = j.i!==sp.i || j.koe.length!==sp.koe.length; sp.koe=j.koe; sp.i=j.i; sp.gentag=j.gentag||sp.gentag; if(nyt){ gemSp(); } }
+      const noegle=x=>x? [x.state,x.i,x.aktiv,(x.koe||[]).length,x.vol,x.gentag].join("|") : "";
+      if(noegle(gl)!==noegle(j)) tegnAlt(); else tegnTid();
+    }catch(e){}
+    planCast(!$("spiller").classList.contains("hidden")||!document.hidden? 2000 : 15000);
+  }
+  async function castStyr(handling, vaerdi){
+    try{ const r=await post("/api/jukebox/cast/styr",{enhed:udgang.id,handling,vaerdi}); const j=await r.json(); if(!r.ok) throw new Error(j.message);
+      castSt=j; j._t=Date.now(); if(j.koe){ sp.koe=j.koe; sp.i=j.i; gemSp(); } tegnAlt(); planCast(1200); }
+    catch(e){ toast(e.message||"Højttaleren svarede ikke"); }
+  }
+  async function vaelgUdgang(){
+    const liste=el("div",null,el("div",{class:"muted"},"Henter højttalere …"));
+    dialog("Afspil på", valg("📱","Denne enhed",()=>skiftUdgang(null),"Telefonen eller computeren her",!udgang), liste);
+    try{ const r=await api("/api/jukebox/hoejttalere"); const j=await r.json(); liste.innerHTML="";
+      if(!j.enheder.length) liste.append(el("p",{class:"muted"},"Home Assistant kender ingen Chromecasts eller højttalere, der er tændt lige nu."));
+      for(const e of j.enheder) liste.append(valg(e.type==="tv"?"📺":"🔊", e.navn, ()=>skiftUdgang(e), {playing:"Spiller",paused:"På pause",idle:"Klar",off:"Slukket",on:"Tændt"}[e.state]||e.state, udgang&&udgang.id===e.id));
+    }catch(e){ liste.innerHTML=""; liste.append(el("p",{class:"muted"},"Kunne ikke hente højttalerne.")); }
+  }
+  async function skiftUdgang(e){
+    lukDialog();
+    const varCast=udgang;
+    const pos = posNu(), spillede = spiller();
+    if(varCast && (!e || e.id!==varCast.id)){ try{ await post("/api/jukebox/cast/styr",{enhed:varCast.id,handling:"stop"}); }catch(x){} }
+    if(!varCast) lyd.pause();
+    udgang = e? {id:e.id,navn:e.navn} : null; ls.set("jb_udgang",udgang); castSt=null; clearTimeout(castT);
+    tegnAlt();
+    if(!spilNid()) return;
+    if(udgang){ toast("Spiller på "+udgang.navn); startNummer(pos, true); }
+    else if(spillede){ startNummer(pos); }
+    else { sp.pos=pos; gemSp(); }
+  }
+
+  // ---------- tegning af spilleren ----------
+  const spiller = () => udgang? !!(castSt&&castSt.state==="playing") : (!lyd.paused && !erStilhed());
+  const posNu = () => { if(udgang){ if(!castSt) return sp.pos||0; return (castSt.pos||0)+(castSt.state==="playing"&&castSt._t? (Date.now()-castSt._t)/1000 : 0); } return erStilhed()? (sp.pos||0) : (lyd.currentTime||sp.pos||0); };
+  setInterval(()=>{ if(udgang && castSt && castSt.state==="playing") tegnTid(); },1000);
+  const durNu = (n) => udgang? ((castSt&&castSt.dur)||(n&&n.s)||0) : (!erStilhed()&&isFinite(lyd.duration)&&lyd.duration) || (n&&n.s) || 0;
+  function tegnMini(){
+    const b=$("mini"), n=N[spilNid()];
+    document.body.classList.toggle("harmini", !!n);
+    if(!n){ b.classList.add("hidden"); return; }
+    b.classList.remove("hidden"); b.innerHTML="";
+    const c=nummerCover(n.id);
+    b.append(el("div",{class:"mc"}, c? el("img",{src:coverUrl(c),alt:""}) : el("div",{style:{width:"100%",height:"100%",background:farve(n.t)}})),
+      el("div",{class:"mt"}, el("div",null,n.t), el("div",{class:"a"}, udgang? "🔊 "+udgang.navn : (n.a||(M[n.m]&&M[n.m].navn)||""))),
+      el("button",{type:"button","aria-label":"Afspil/pause",onclick:e=>{ e.stopPropagation(); spilPause(); }}, spiller()?"⏸":"▶"),
+      el("button",{type:"button","aria-label":"Næste",onclick:e=>{ e.stopPropagation(); naeste(false); }},"⏭"),
+      el("div",{class:"linje"},el("i",{id:"miniLinje",style:{width:"0%"}})));
+    b.onclick=aabnSpiller;
+    tegnTid();
+  }
+  let traekker=false;
+  function tegnTid(){
+    const n=N[spilNid()]; const p=posNu(), d=durNu(n);
+    const ml=$("miniLinje"); if(ml) ml.style.width=(d? Math.min(100,p/d*100):0)+"%";
+    if(traekker) return;
+    const sl=$("spSlider"); if(sl){ sl.max=Math.max(1,Math.round(d)); sl.value=Math.round(p); }
+    const t1=$("spT1"), t2=$("spT2"); if(t1) t1.textContent=tid(p); if(t2) t2.textContent=d? "-"+tid(d-p) : "";
+  }
+  const spillerAaben = () => !$("spiller").classList.contains("hidden");
+  function aabnSpiller(){ $("spiller").classList.remove("hidden"); document.body.style.overflow="hidden"; if(!(history.state&&history.state.spiller)) history.pushState({spiller:1},"",location.href); tegnSpiller(); if(udgang) planCast(100); }
+  function skjulSpiller(){ $("spiller").classList.add("hidden"); $("spiller").innerHTML=""; document.body.style.overflow=""; }
+  function lukSpiller(){ if(!spillerAaben()) return; skjulSpiller(); if(history.state&&history.state.spiller) history.back(); }
+  // Fra den store afspiller til en mappe: afspilleren erstattes af mappen i historikken
+  function gaaFraSpiller(h){ if(spillerAaben() && history.state && history.state.spiller){ skjulSpiller(); history.replaceState(null,"",h||location.pathname); route(); } else { skjulSpiller(); gaaTil(h); } }
+  function tegnSpiller(){
+    const s=$("spiller"); if(s.classList.contains("hidden") || traekker) return;
+    const n=N[spilNid()]; s.innerHTML="";
+    if(!n){ lukSpiller(); return; }
+    const c=nummerCover(n.id), m=M[n.m];
+    if(c) s.append(el("div",{class:"bag",style:{backgroundImage:`url("${coverUrl(c)}")`}}));
+    const sl=el("input",{type:"range",id:"spSlider",min:"0",max:"1",value:"0",step:"1"});
+    sl.addEventListener("input",()=>{ traekker=true; $("spT1").textContent=tid(sl.value); });
+    sl.addEventListener("change",()=>{ traekker=false; soeg(+sl.value); });
+    const kont=sp.kilde;
+    const vol = udgang? (()=>{ const v=el("input",{type:"range",min:"0",max:"100",value:String(Math.round(((castSt&&castSt.vol)||0)*100))}); v.addEventListener("change",()=>castStyr("vol",v.value/100)); return el("div",{class:"vol"},"🔈",v,"🔊"); })() : null;
+    const koe=el("div",{class:"koe"});
+    const vis=sp.koe.slice(sp.i, sp.i+150);
+    koe.append(el("h3",null,el("span",null,"Næste i køen"), el("span",{class:"muted"},(sp.koe.length-sp.i-1)+" numre")));
+    vis.forEach((nid,k)=>{ const j=sp.i+k; const x=N[nid]; if(!x) return; const cc=nummerCover(nid);
+      koe.append(el("div",{class:"nr"+(k===0?" spiller":""),onclick:()=>spring(j)},
+        el("div",{class:"mini"}, cc? el("img",{src:coverUrl(cc),loading:"lazy",alt:""}) : el("div",{style:{width:"100%",height:"100%",background:farve(x.t)}})),
+        el("div",{class:"nt"},el("div",null,x.t),el("div",{class:"a"},x.a||"")),
+        k? el("button",{class:"mere",type:"button","aria-label":"Fjern",onclick:e=>{ e.stopPropagation(); fjernFraKoe(j); }},"✕") : el("span",{class:"d"},"▶"))); });
+    s.append(el("div",{class:"sp"},
+      el("div",{class:"sptop"}, el("button",{class:"x",type:"button","aria-label":"Luk",onclick:lukSpiller},"⌄"),
+        el("div",{class:"fra"}, "Afspiller fra", el("b",null,(kont&&kont.navn)||"Køen")),
+        el("button",{class:"x",type:"button","aria-label":"Mere",onclick:()=>nummerMenu(n.id)},"⋯")),
+      el("div",{class:"stor"}, coverEl(c,null,n.t)),
+      el("div",{class:"sptitel"},n.t),
+      el("div",{class:"spunder",onclick:()=>gaaFraSpiller("#m/"+n.m)}, [n.a, n.al||(m&&m.navn)].filter(Boolean).join(" · ")),
+      el("div",{style:{marginTop:"14px"}}, sl, el("div",{class:"tider"},el("span",{id:"spT1"},"0:00"),el("span",{id:"spT2"},""))),
+      el("div",{class:"styring"},
+        el("button",{class:"slaa"+(sp.bland?" on":""),type:"button","aria-label":"Bland",onclick:skiftBland},"🔀"),
+        el("button",{type:"button","aria-label":"Forrige",onclick:forrige},"⏮"),
+        el("button",{class:"stor-knap",type:"button","aria-label":"Afspil/pause",onclick:spilPause}, spiller()?"⏸":"▶"),
+        el("button",{type:"button","aria-label":"Næste",onclick:()=>naeste(false)},"⏭"),
+        el("button",{class:"slaa"+(sp.gentag!=="ingen"?" on":""),type:"button","aria-label":"Gentag",onclick:skiftGentag},"🔁", sp.gentag==="en"? el("sup",null,"1"):null)),
+      el("div",{class:"udgang"}, el("button",{class:"btn lille"+(udgang?" cast":""),type:"button",onclick:vaelgUdgang}, udgang? "🔊 "+udgang.navn : "📱 Denne enhed", " ▾")),
+      udgang && castSt && !castSt.aktiv && !castSt.starter && castSt.state!=="playing" ? el("p",{class:"muted",style:{textAlign:"center"}},"Højttaleren spiller ikke lige nu – tryk ▶ for at starte.") : null,
+      vol, koe));
+    tegnTid();
+  }
+  function tegnAlt(){ tegnMini(); tegnSpiller(); markerSpiller(); }
+
+  // ================= INDSTILLINGER =================
+  async function aabnIndst(){
+    await hentStatus().catch(()=>{});
+    const s=status||{}, ss=s.status||{};
+    const indhold=[];
+    indhold.push(el("div",{class:"statusgrid"},
+      el("div",{class:"stat"},el("b",null,(s.numre||0).toLocaleString("da-DK")),"numre"),
+      el("div",{class:"stat"},el("b",null,(s.album||0).toLocaleString("da-DK")),"mapper med musik"),
+      el("div",{class:"stat"},el("b",null,(s.medCover||0).toLocaleString("da-DK")),"har cover"),
+      el("div",{class:"stat"},el("b",null,s.scannet? new Date(s.scannet).toLocaleString("da-DK",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}):"–"),"sidst gennemgået")));
+    if(ss.tags) indhold.push(el("p",{class:"muted"},`Læser tags … ${ss.tagsFaerdig} af ${ss.tagsIalt}`));
+    if(ss.covers && ss.coversIalt) indhold.push(el("p",{class:"muted"},`Finder covers … ${ss.coversFaerdig} af ${ss.coversIalt}`));
+    indhold.push(el("div",{class:"knapper",style:{padding:"12px 0 0"}},
+      el("button",{class:"btn lille",type:"button",disabled:ss.scanner||ss.tags,onclick:async()=>{ await post("/api/jukebox/scan",{}); toast("Gennemgår NAS'en …"); lukDialog(); setTimeout(opdater,1500); }},"🔄 Scan NAS'en igen")));
+    if(s.admin){
+      const sti=el("input",{type:"text",value:s.sti||"",list:"stiforslag"});
+      const dl=el("datalist",{id:"stiforslag"},(s.forslag||[]).map(f=>el("option",{value:f})));
+      const ud=el("input",{type:"text",value:(s.udeluk||[]).join(", "),placeholder:"fx Backup, Lydbøger"});
+      const net=el("input",{type:"checkbox"}); net.checked=s.netcovers!==false;
+      indhold.push(el("h3",null,"📁 Musikmappen"),
+        s.stiFindes? null : el("div",{class:"banner",style:{margin:"6px 0"}},
+          el("p",null,"Mappen findes ikke. Sådan tilføjes NAS'en i Home Assistant:"),
+          el("ol",{class:"trin"},
+            el("li",null,"Indstillinger → System → Lager → ",el("b",null,"Tilføj netværkslager")),
+            el("li",null,"Navn: ",el("code",null,"musik")," · Anvendelse: ",el("b",null,"Medier")," · Server: NAS'ens IP · Protokol: Samba/Windows (CIFS) · Fjerndeling: ",el("code",null,"r12")),
+            el("li",null,"Så ligger musikken i ",el("code",null,"/media/musik/Musik")," – skriv det herunder."),
+            el("li",null,"Har du allerede tilføjet r12 til Biograf (som ",el("code",null,"film"),"), kan du bare skrive ",el("code",null,"/media/film/Musik"),"."))),
+        el("div",{class:"felt"},sti),dl,
+        el("div",{class:"muted"},"Mapper der springes over (adskil med komma):"), el("div",{class:"felt"},ud),
+        el("label",{class:"tjek"},net,"Hent manglende covers fra nettet (MusicBrainz)"),
+        el("div",{class:"knapper",style:{padding:"6px 0 0"}},
+          el("button",{class:"btn primaer lille",type:"button",onclick:async()=>{
+            try{ const r=await post("/api/jukebox/indstillinger",{sti:sti.value.trim(),udeluk:ud.value.split(",").map(x=>x.trim()).filter(Boolean),netcovers:net.checked}); if(!r.ok) throw new Error((await r.json()).message);
+              toast("Gemt – gennemgår NAS'en …"); lukDialog(); setTimeout(opdater,1500); }catch(e){ toast(e.message||"Kunne ikke gemme"); } }},"Gem"),
+          el("button",{class:"btn lille",type:"button",onclick:async()=>{ await post("/api/jukebox/scan",{coversIgen:true}); toast("Leder efter covers igen …"); lukDialog(); setTimeout(opdater,1500); }},"🖼️ Søg manglende covers igen")));
+    }
+    indhold.push(el("h3",null,"📱 På telefonen"),el("p",{class:"muted"},"Åbn ",el("code",null,location.origin+"/jukebox-start")," i Safari → Del → Føj til hjemmeskærm. Musikken spiller videre med skærmen slukket."));
+    indhold.push(el("p",{class:"muted",style:{marginTop:"16px"}},"Jukebox "+VERSION+(s.version&&s.version!==VERSION?" (serveren: "+s.version+")":"")+(mig?" · logget ind som "+mig.navn:"")));
+    dialog("Indstillinger", ...indhold);
+  }
+
+  // ================= NAVIGATION =================
+  function route(){
+    const h=location.hash.replace(/^#/,"");
+    if(spillerAaben() && !(history.state&&history.state.spiller)) skjulSpiller();
+    if(history.state&&history.state.spiller){ if(!spillerAaben()) history.replaceState(null,"",location.href); else return; }
+    const [v,id]=h.split("/");
+    rute = v==="m"? {v:"m",id} : v==="p"? {v:"p",id} : ["pl","alle","nye","senest"].includes(v)? {v} : {v:"hjem"};
+    if(rute.v==="m" && id===(bib&&bib.rod)) rute={v:"hjem"};
+    render();
+  }
+  window.addEventListener("popstate", route);
+  function rydSoeg(){ $("soeg").value=""; q=""; $("ryd").classList.add("hidden"); if($("forslag")) $("forslag").classList.add("hidden"); }
+  $("logo").onclick=()=>{ rydSoeg(); gaaTil(""); window.scrollTo(0,0); };
+  $("indstKnap").onclick=()=>aabnIndst();
+  // ---------- søgeforslag mens man skriver ----------
+  let soegT=null, fValg=-1, fHandlinger=[];
+  function point(tekst, hel, ord){ if(tekst.startsWith(hel)) return 0; if((" "+tekst).includes(" "+hel)) return 1; if(ord.every(o=>(" "+tekst).includes(" "+o))) return 2; return 3; }
+  function marker(tekst, ord){
+    const f=fold(tekst); const span=el("span"); let i=0;
+    const hits=[]; for(const o of ord){ const j=f.indexOf(o); if(j>=0) hits.push([j,j+o.length]); }
+    hits.sort((a,b)=>a[0]-b[0]);
+    for(const [a,b] of hits){ if(a<i) continue; span.append(tekst.slice(i,a), el("mark",null,tekst.slice(a,b))); i=b; }
+    span.append(tekst.slice(i)); return span;
+  }
+  function visForslag(){
+    const box=$("forslag"); const v=$("soeg").value.trim();
+    fValg=-1; fHandlinger=[];
+    if(!v || !bib){ box.classList.add("hidden"); return; }
+    const hel=fold(v), ord=hel.split(/\s+/).filter(Boolean);
+    const album=bib.mapper.filter(m=>m._k && ord.every(o=>m._k.includes(o))).map(m=>({m,p:point(m._s,hel,ord)})).sort((a,b)=>a.p-b.p||b.m.n.length-a.m.n.length).slice(0,5);
+    const kun=[...kunstnere.values()].filter(k=>ord.every(o=>k.k.includes(o))).map(k=>({k,p:point(k.k,hel,ord)})).sort((a,b)=>a.p-b.p||b.k.antal-a.k.antal).slice(0,3);
+    const sange=bib.numre.filter(n=>ord.every(o=>n._s.includes(o))).map(n=>({n,p:point(n._t,hel,ord)})).sort((a,b)=>a.p-b.p).slice(0,6);
+    box.innerHTML="";
+    const linje=(ikon, titel, under, fn)=>{ const k=fHandlinger.length; fHandlinger.push(fn);
+      const r=el("div",{class:"fv","data-k":k,onmousedown:e=>e.preventDefault(),onclick:()=>{ lukForslag(); fn(); }}, el("div",{class:"fc"},ikon), el("div",{class:"ft"},el("div",null,titel), under? el("div",{class:"a"},under):null)); box.append(r); return r; };
+    if(album.length){ box.append(el("div",{class:"fh"},"💿 Album og CD'er"));
+      for(const {m} of album){ const k=mappeKunstner(m), aar=mappeAar(m); linje(mappeCoverEl(m), marker(m.navn,ord), [k,aar,antal(m.n.length,"nummer","numre")].filter(Boolean).join(" · "), ()=>{ rydSoeg(); gaaTil("#m/"+m.id); }); } }
+    if(kun.length){ box.append(el("div",{class:"fh"},"🎤 Kunstnere"));
+      for(const {k} of kun) linje("🎤", marker(k.navn,ord), k.antal+(k.antal===1?" sang":" sange"), ()=>{ $("soeg").value=k.navn; udfoerSoeg(); }); }
+    if(sange.length){ box.append(el("div",{class:"fh"},"🎵 Sange"));
+      for(const {n} of sange){ const m=M[n.m]; const c=nummerCover(n.id);
+        linje(c? el("img",{src:coverUrl(c),alt:"",style:{width:"100%",height:"100%",objectFit:"cover"}}) : "🎵", marker(n.t,ord), [n.a, n.al||(m&&m.navn)].filter(Boolean).join(" · "),
+          ()=>{ const liste=m? m.n : [n.id]; spilListe(liste, Math.max(0,liste.indexOf(n.id)), m? {navn:m.navn,mid:m.id}:{navn:n.t}); rydSoeg(); if(m) gaaTil("#m/"+m.id); }); } }
+    if(!album.length && !kun.length && !sange.length) box.append(el("div",{class:"fh",style:{textTransform:"none"}},"Ingen forslag"));
+    else linje("🔍", "Se alle resultater for “"+v+"”", null, ()=>udfoerSoeg()).classList.add("alle");
+    box.classList.remove("hidden");
+  }
+  function lukForslag(){ $("forslag").classList.add("hidden"); fValg=-1; }
+  function udfoerSoeg(){ lukForslag(); q=$("soeg").value.trim(); $("ryd").classList.toggle("hidden",!q); $("soeg").blur(); render(); }
+  function flytValg(d){
+    const rk=[...$("forslag").querySelectorAll(".fv")]; if(!rk.length) return;
+    fValg=(fValg+d+rk.length)%rk.length; rk.forEach((r,i)=>r.classList.toggle("valgt",i===fValg)); rk[fValg].scrollIntoView({block:"nearest"});
+  }
+  $("soeg").addEventListener("input",e=>{ $("ryd").classList.toggle("hidden",!e.target.value); clearTimeout(soegT); soegT=setTimeout(visForslag,120); if(!e.target.value && q){ q=""; render(); } });
+  $("soeg").addEventListener("focus",()=>{ if($("soeg").value.trim()) visForslag(); });
+  $("soeg").addEventListener("blur",()=>setTimeout(lukForslag,150));
+  $("soeg").addEventListener("keydown",e=>{
+    if(e.key==="ArrowDown"){ e.preventDefault(); flytValg(1); }
+    else if(e.key==="ArrowUp"){ e.preventDefault(); flytValg(-1); }
+    else if(e.key==="Enter"){ e.preventDefault(); if(fValg>=0 && !$("forslag").classList.contains("hidden")){ const r=$("forslag").querySelectorAll(".fv")[fValg]; if(r) r.click(); } else udfoerSoeg(); }
+    else if(e.key==="Escape"){ lukForslag(); }
+  });
+  $("ryd").onclick=()=>{ rydSoeg(); lukForslag(); render(); };
+  document.addEventListener("keydown",e=>{
+    if(e.key==="Escape"){ if(!$("dialog").classList.contains("hidden")) lukDialog(); else lukSpiller(); }
+    if(e.key===" " && !/INPUT|TEXTAREA|SELECT|BUTTON/.test(document.activeElement.tagName)){ e.preventDefault(); spilPause(); }
+  });
+
+  // ================= LOGIN (samme Home Assistant-login som de andre apps) =================
+  let inFrame=false; try{ inFrame = window.self !== window.top; }catch(e){ inFrame=true; }
+  const APP_BASE = location.origin + "/jukebox-app/";
+  const CLIENT_ID = APP_BASE, REDIRECT_URI = APP_BASE + "index.html";
+  const authGet=()=>ls.get("jb_auth",null);
+  const authSet=a=>{ try{ a?localStorage.setItem("jb_auth",JSON.stringify(a)):localStorage.removeItem("jb_auth"); }catch(e){} };
+  function fetchT(url, opts, ms){ const ac=new AbortController(); const t=setTimeout(()=>ac.abort(), ms||30000); return fetch(url, Object.assign({}, opts||{}, {signal:ac.signal})).finally(()=>clearTimeout(t)); }
+  async function tokenRequest(params){
+    const r=await fetchT("/auth/token",{method:"POST",body:new URLSearchParams(params)});
+    if(!r.ok){ const e=new Error("auth "+r.status); e.status=r.status; throw e; }
+    const j=await r.json();
+    return {access_token:j.access_token, refresh_token:j.refresh_token||params.refresh_token, expires:Date.now()+(j.expires_in||1800)*1000, clientId:params.client_id};
+  }
+  async function parentToken(){
+    try{ if(!inFrame) return null; const ha=window.parent.document.querySelector("home-assistant"); const a=ha&&ha.hass&&ha.hass.auth; if(!a) return null; if(a.expired) await Promise.race([a.refreshAccessToken(), new Promise((_,rej)=>setTimeout(()=>rej(new Error("timeout")),15000))]); return a.accessToken||null; }catch(e){ return null; }
+  }
+  async function getToken(force){
+    const pt=await parentToken(); if(pt) return pt;
+    let a=authGet();
+    if(!a){ const h=ls.get("hassTokens",null); if(h&&h.refresh_token&&h.clientId) a={access_token:h.access_token,refresh_token:h.refresh_token,expires:h.expires||0,clientId:h.clientId,borrowed:true}; }
+    if(!a) return null;
+    if(!force && a.access_token && a.expires>Date.now()+30000) return a.access_token;
+    try{ const n=await tokenRequest({grant_type:"refresh_token",refresh_token:a.refresh_token,client_id:a.clientId}); if(!a.borrowed) authSet(n); return n.access_token; }
+    catch(e){ if(e.status===400||e.status===403){ if(!a.borrowed) authSet(null); return null; } throw e; }
+  }
+  function startLogin(){
+    const st=Math.random().toString(36).slice(2); try{ localStorage.setItem("jb_state",st); }catch(e){}
+    location.href="/auth/authorize?response_type=code&client_id="+encodeURIComponent(CLIENT_ID)+"&redirect_uri="+encodeURIComponent(REDIRECT_URI)+"&state="+encodeURIComponent(st);
+  }
+  async function handleLoginReturn(){
+    const p=new URLSearchParams(location.search); const code=p.get("code"); if(!code) return;
+    history.replaceState(null,"",location.pathname+location.hash);
+    let expected=null; try{ expected=localStorage.getItem("jb_state"); localStorage.removeItem("jb_state"); }catch(e){}
+    if(expected && p.get("state")!==expected){ toast("Login mislykkedes – prøv igen"); return; }
+    try{ authSet(await tokenRequest({grant_type:"authorization_code",code,client_id:CLIENT_ID})); toast("Logget ind"); }catch(e){ toast("Login mislykkedes – prøv igen"); }
+  }
+  async function api(path,opts={},retried){
+    const t=await getToken(retried);
+    if(!t){ const e=new Error("login"); e.login=true; throw e; }
+    const r=await fetchT(path,Object.assign({},opts,{headers:Object.assign({},opts.headers||{},{Authorization:"Bearer "+t})}));
+    if(r.status===401 && !retried) return api(path,opts,true);
+    if(r.status===401){ authSet(null); const e=new Error("login"); e.login=true; throw e; }
+    return r;
+  }
+  function visBar(tekst){ const b=$("syncBar"); if(!tekst){ b.classList.add("hidden"); return; } b.classList.remove("hidden"); b.textContent=tekst; }
+  function visLogin(){ $("syncBar").dataset.login="1"; visBar("Ikke logget ind – tryk her for at logge ind med din Home Assistant-bruger"); }
+  $("syncBar").addEventListener("click",()=>{ $("syncBar").dataset.login? startLogin() : opdater(); });
+
+  // ================= HENT FRA SERVEREN =================
+  async function hentStatus(){ const r=await api("/api/jukebox/status"); if(r.ok){ status=await r.json(); ls.set("jb_status",status); } }
+  async function hentMig(){ const r=await api("/api/jukebox/mig"); if(r.ok){ mig=await r.json(); ls.set("jb_mig",mig); } }
+  async function hentPl(){ try{ const r=await api("/api/jukebox/playlister"); if(r.ok){ playlister=(await r.json()).playlister||[]; ls.set("jb_pl",playlister); if(!q && ["hjem","pl","p"].includes(rute.v)) render(); } }catch(e){ if(e.login) throw e; } }
+  async function hentBib(){
+    const r=await api("/api/jukebox/bibliotek"+(bib?"?har="+encodeURIComponent(bib.etag):""));
+    if(r.status===404){ const e=new Error("mangler"); e.missing=true; throw e; }
+    if(!r.ok) throw new Error("bib "+r.status);
+    const tekst=await r.text(); const j=JSON.parse(tekst);
+    if(j.uaendret) return false;
+    bib=j; indexer(); gemBib(tekst);
+    render(); tegnAlt();
+    return true;
+  }
+  let opdT=null, henter=false, sidstBib=0, forrigeTravlt=false;
+  async function opdater(){
+    if(henter) return; henter=true; clearTimeout(opdT);
+    let travlt=false;
+    try{
+      $("syncBar").dataset.login="";
+      await Promise.all([hentStatus(), hentMig()]);
+      const s0=(status&&status.status)||{};
+      travlt = !!(s0.scanner||s0.tags||s0.covers);
+      // Mens tags og covers læses, ændrer listen sig hele tiden – hent den højst hvert halve minut
+      if(!travlt || Date.now()-sidstBib>30000 || !bib){ sidstBib=Date.now(); if(!(await hentBib())) renderBannere(); }
+      else renderBannere();
+      if(!travlt && forrigeTravlt) await hentBib();
+      forrigeTravlt=travlt;
+      await hentPl();
+      visBar("");
+    }catch(e){
+      if(e.login) visLogin();
+      else if(e.missing) visBar("Jukebox svarer ikke – er integrationen sat op i Home Assistant? Tryk for at prøve igen");
+      else visBar(navigator.onLine? "Kunne ikke hente fra Home Assistant – tryk for at prøve igen" : "Ingen forbindelse");
+    }finally{ henter=false; opdT=setTimeout(opdater, travlt? 5000 : 300000); }
+  }
+  async function hentAktivHoejttaler(){
+    try{ const r=await api("/api/jukebox/hoejttalere"); if(!r.ok) return; const j=await r.json();
+      const a=(j.aktive||[]).find(x=>x.aktiv) ;
+      if(a){ udgang={id:a.id,navn:a.navn}; ls.set("jb_udgang",udgang); castSt=a; if(a.koe){ sp.koe=a.koe; sp.i=a.i; gemSp(); } tegnAlt(); planCast(2000); }
+      else if(udgang){ const fandtes=j.enheder.find(x=>x.id===udgang.id); if(!fandtes){ udgang=null; ls.set("jb_udgang",null); tegnAlt(); } else planCast(500); }
+    }catch(e){}
+  }
+
+  // ================= START =================
+  if(history.state&&history.state.spiller) history.replaceState(null,"",location.href);
+  if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
+  (async()=>{
+    bib=await laesBib(); indexer();
+    route(); tegnAlt();
+    await handleLoginReturn();
+    await opdater();
+    hentAktivHoejttaler();
+    window.addEventListener("online",()=>opdater());
+    document.addEventListener("visibilitychange",()=>{ if(!document.hidden){ opdater(); if(udgang) planCast(200); } else gemSp(); });
+  })();
+})();
+</script>
+</body>
+</html>

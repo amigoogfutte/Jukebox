@@ -1,0 +1,13 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Jukebox",
+        "description": "Musik fra NAS'en – afspil på telefon, PC, Chromecast og højttalere, med covers og playlister. Appen findes i sidemenuen under Jukebox – musikmappen vælges under ⚙️ i appen."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Jukebox er allerede sat op."
+    }
+  }
+}
