@@ -284,6 +284,17 @@ class CastStyring:
                       starter=not vores and time.time() - s["start"] < 15)
         return ud
 
+    async def stop_alle(self) -> int:
+        """Stop alle højttalere som Jukebox spiller på (alle køer, alle grupper)."""
+        maal: list[str] = []
+        for eid, s in list(self.sessioner.items()):
+            maal += [eid, *(s.get("med") or [])]
+            self._slut(eid)
+        maal = list(dict.fromkeys(maal))
+        if maal:
+            await self.hass.services.async_call("media_player", "media_stop", {"entity_id": maal}, blocking=True)
+        return len(maal)
+
     def aktive(self, uid: str) -> list[dict]:
         return [dict(self.status(eid), id=eid) for eid, s in self.sessioner.items() if s["uid"] == uid]
 
@@ -353,4 +364,15 @@ def views(hass: HomeAssistant, jb, styring: CastStyring, base_view):
                 return self.json_message("Ukendt højttaler", 400)
             return self.json(styring.status(eid))
 
-    return [ListeView(hass, jb), AfspilView(hass, jb), StyrView(hass, jb), StatusView(hass, jb)]
+    class StopAlleView(base_view):
+        url = "/api/jukebox/cast/stopalle"
+        name = "api:jukebox:cast:stopalle"
+
+        async def post(self, request: web.Request) -> web.Response:
+            try:
+                antal = await styring.stop_alle()
+            except Exception as err:  # noqa: BLE001
+                return self.json_message(f"Højttalerne svarede ikke: {err}", 502)
+            return self.json({"ok": True, "stoppet": antal})
+
+    return [ListeView(hass, jb), AfspilView(hass, jb), StyrView(hass, jb), StatusView(hass, jb), StopAlleView(hass, jb)]

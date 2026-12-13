@@ -1,5 +1,11 @@
 [
   {
+    "version": "1.8.0",
+    "nyt": [
+      "⏹ Stop alle – stopper musikken på alle højttalere med ét tryk (i minispilleren, den store afspiller og under 🔊)"
+    ]
+  },
+  {
     "version": "1.7.1",
     "nyt": [
       "Kun ejeren af Home Assistant kan konvertere til MP3 – de andre ser ikke knappen"

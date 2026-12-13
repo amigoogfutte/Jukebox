@@ -137,7 +137,7 @@
   #mini .mt{ flex:1; min-width:0; }
   #mini .mt div{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   #mini .mt .a{ color:var(--muted); font-size:13px; }
-  #mini button{ background:none; border:0; font-size:24px; width:42px; height:42px; cursor:pointer; flex:none; }
+  #mini button{ background:none; border:0; font-size:24px; width:38px; height:42px; cursor:pointer; flex:none; }
   #mini .linje{ position:absolute; left:0; right:0; bottom:0; height:3px; background:rgba(255,255,255,.1); }
   #mini .linje i{ display:block; height:100%; background:var(--acc); }
 
@@ -218,7 +218,7 @@
 <script>
 (function(){
   "use strict";
-  const VERSION = "1.7.1";
+  const VERSION = "1.8.0";
   const $ = id => document.getElementById(id);
   const ls = { get(k,d){ try{ const v=localStorage.getItem(k); return v==null?d:JSON.parse(v); }catch(e){ return d; } }, set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} } };
   function el(tag, attrs, ...kids){
@@ -749,7 +749,8 @@
       const vl=enheder.filter(e=>valgt.has(e.id)); if(!vl.length) return;
       skiftUdgang({id:vl[0].id, navn: vl.length>1? vl.map(e=>e.navn).join(" + ") : vl[0].navn, med:vl.slice(1).map(e=>({id:e.id,navn:e.navn}))}, efter);
     };
-    dialog("🔊 Afspil på", valg("📱","Denne enhed",()=>skiftUdgang(null,efter),"Telefonen eller computeren her",!udgang),
+    dialog("🔊 Afspil på", udgang? valg("⏹","Stop alle højttalere",()=>{ lukDialog(); stopAlle(); },"Stopper musikken på alle højttalere Jukebox spiller på") : null,
+      valg("📱","Denne enhed",()=>skiftUdgang(null,efter),"Telefonen eller computeren her",!udgang),
       el("h3",null,"Højttalere – vælg én eller flere"), liste, hint, el("div",{class:"knapper",style:{padding:"12px 0 0"}},knap));
     try{ const r=await api("/api/jukebox/hoejttalere"); const j=await r.json(); enheder=j.enheder||[]; tegn(); }
     catch(e){ liste.innerHTML=""; liste.append(el("p",{class:"muted"},"Kunne ikke hente højttalerne.")); }
@@ -778,6 +779,18 @@
     else { sp.pos=pos; gemSp(); }
   }
 
+  // ---------- ⏹ stop alt ----------
+  async function stopAlle(){
+    lyd.pause();
+    let antal=0;
+    try{ const r=await post("/api/jukebox/cast/stopalle",{}); const j=await r.json(); if(!r.ok) throw new Error(j.message); antal=j.stoppet||0; }
+    catch(e){ toast(e.message||"Kunne ikke stoppe højttalerne"); }
+    if(castSt){ castSt.state="idle"; castSt.aktiv=false; }
+    clearTimeout(castT);
+    tegnAlt();
+    toast(antal? "⏹ Stoppet på "+antal+(antal===1?" højttaler":" højttalere") : "⏹ Stoppet");
+  }
+
   // ---------- tegning af spilleren ----------
   const spiller = () => udgang? !!(castSt&&castSt.state==="playing") : (!lyd.paused && !erStilhed());
   const posNu = () => { if(udgang){ if(!castSt) return sp.pos||0; return (castSt.pos||0)+(castSt.state==="playing"&&castSt._t? (Date.now()-castSt._t)/1000 : 0); } return erStilhed()? (sp.pos||0) : (lyd.currentTime||sp.pos||0); };
@@ -794,6 +807,7 @@
       el("button",{type:"button","aria-label":"Afspil på højttaler",style:{fontSize:"20px",opacity:udgang?1:.6},onclick:e=>{ e.stopPropagation(); vaelgUdgang(); }},"🔊"),
       el("button",{type:"button","aria-label":"Afspil/pause",onclick:e=>{ e.stopPropagation(); spilPause(); }}, spiller()?"⏸":"▶"),
       el("button",{type:"button","aria-label":"Næste",onclick:e=>{ e.stopPropagation(); naeste(false); }},"⏭"),
+      udgang? el("button",{type:"button","aria-label":"Stop alle",title:"Stop alle højttalere",onclick:e=>{ e.stopPropagation(); stopAlle(); }},"⏹") : null,
       el("div",{class:"linje"},el("i",{id:"miniLinje",style:{width:"0%"}})));
     b.onclick=aabnSpiller;
     tegnTid();
@@ -848,7 +862,8 @@
         el("button",{class:"stor-knap",type:"button","aria-label":"Afspil/pause",onclick:spilPause}, spiller()?"⏸":"▶"),
         el("button",{type:"button","aria-label":"Næste",onclick:()=>naeste(false)},"⏭"),
         el("button",{class:"slaa"+(sp.gentag!=="ingen"?" on":""),type:"button","aria-label":"Gentag",onclick:skiftGentag},"🔁", sp.gentag==="en"? el("sup",null,"1"):null)),
-      el("div",{class:"udgang"}, el("button",{class:"btn lille"+(udgang?" cast":""),type:"button",onclick:vaelgUdgang}, udgang? "🔊 "+udgang.navn : "📱 Denne enhed", " ▾")),
+      el("div",{class:"udgang"}, el("button",{class:"btn lille"+(udgang?" cast":""),type:"button",onclick:vaelgUdgang}, udgang? "🔊 "+udgang.navn : "📱 Denne enhed", " ▾"),
+        udgang? el("button",{class:"btn lille",type:"button",onclick:stopAlle},"⏹ Stop alle") : null),
       udgang && castSt && !castSt.aktiv && !castSt.starter && castSt.state!=="playing" ? el("p",{class:"muted",style:{textAlign:"center"}},"Højttaleren spiller ikke lige nu – tryk ▶ for at starte.") : null,
       vol, koe));
     tegnTid();
