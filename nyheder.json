@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.5.0",
+    "nyt": [
+      "Konverter FLAC, M4A, WMA, WAV osv. til MP3 under ⚙️ – titel, kunstner og cover følger med",
+      "Den gamle fil slettes kun, når den nye MP3 er tjekket – playlister peger automatisk på de nye filer"
+    ]
+  },
+  {
     "version": "1.4.0",
     "nyt": [
       "Vælg flere højttalere på én gang – musikken spiller på dem alle",

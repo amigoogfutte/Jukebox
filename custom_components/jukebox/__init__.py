@@ -31,7 +31,7 @@ from homeassistant.core import CoreState, HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.event import async_track_time_interval
 
-from . import cast as cast_mod, coverart, opdatering as opd_mod, scanner
+from . import cast as cast_mod, coverart, konverter, opdatering as opd_mod, scanner
 from .const import APP_URL, DOMAIN, PANEL_URL_PATH, SCAN_HVER_TIME, STI_FORSLAG, STORAGE_DIR, UDELUK_STANDARD, VERSION
 
 _LOGGER = logging.getLogger(__name__)
@@ -97,6 +97,7 @@ class Jukebox:
         self.status = {"scanner": False, "tags": False, "tagsFaerdig": 0, "tagsIalt": 0,
                        "covers": False, "coversFaerdig": 0, "coversIalt": 0, "fejl": ""}
         self._cache_bib: tuple[str, bytes] | None = None
+        self.konv = konverter.Konvertering()
 
     # ---------------------------------------------------------------- opstart / indstillinger
     def load(self) -> None:
@@ -433,6 +434,34 @@ class Jukebox:
         self._cache_bib = (tag, data)
         return data
 
+    # ---------------------------------------------------------------- konverter til MP3
+    def konverter_oversigt(self) -> dict:
+        return dict(konverter.oversigt(self.filer), status=self.konv.status)
+
+    def _konverter(self, slet: bool) -> dict[str, str]:
+        rod = self.indst["sti"]
+        filer = konverter.ikke_mp3(self.filer)
+        flyt: dict[str, str] = {}
+
+        def ved_fil(gl_nid: str, ny_sti: str) -> None:
+            rel = os.path.relpath(ny_sti, rod).replace(os.sep, "/")
+            flyt[gl_nid] = scanner.lav_id(self.indst["hemmelig"], rel)
+
+        self.konv.koer(filer, rod, slet, ved_fil)
+        # Playlister peger på de nye MP3-filer i stedet for de gamle
+        if flyt:
+            with self._laas:
+                for p in self.playlister.values():
+                    p["numre"] = [flyt.get(n, n) for n in p.get("numre") or []]
+                _skriv_json(self.root / "playlister.json", self.playlister)
+        return flyt
+
+    async def konverter(self, slet: bool) -> None:
+        if self.konv.status["koerer"]:
+            return
+        await self.hass.async_add_executor_job(self._konverter, slet)
+        await self.opdater()
+
     # ---------------------------------------------------------------- playlister
     def synlige_playlister(self, uid: str) -> list[dict]:
         ud = [p for p in self.playlister.values() if p.get("ejer") == uid or p.get("delt")]
@@ -530,6 +559,7 @@ class StatusView(_View):
               "album": album, "medCover": med_cover, "scannet": self.jb.scannet, "sti": mapper["sti"],
               "stiFindes": mapper["findes"], "udeluk": self.jb.indst.get("udeluk") or [],
               "netcovers": self.jb.indst.get("netcovers", True), "admin": admin, "etag": self.jb.etag()}
+        ud["konvertering"] = self.jb.konv.status
         opd = self.hass.data[DOMAIN].get("opd")
         if opd:
             ud["opdatering"] = opd.til_appen()
@@ -663,6 +693,30 @@ class OpdateringView(_View):
         return self.json(opd.til_appen())
 
 
+class KonverterView(_View):
+    url = "/api/jukebox/konverter"
+    name = "api:jukebox:konverter"
+
+    async def get(self, request: web.Request) -> web.Response:
+        return self.json(await self.hass.async_add_executor_job(self.jb.konverter_oversigt))
+
+    async def post(self, request: web.Request) -> web.Response:
+        if not request["hass_user"].is_admin:
+            return self.json_message("Kun for administratorer", 403)
+        obj = await _json(request) or {}
+        if obj.get("handling") == "stop":
+            self.jb.konv.stop()
+            return self.json({"ok": True})
+        if obj.get("handling") != "start":
+            return self.json_message("Ukendt handling", 400)
+        if not konverter.ffmpeg_sti():
+            return self.json_message("ffmpeg findes ikke i Home Assistant", 500)
+        if self.jb.konv.status["koerer"]:
+            return self.json_message("Konverteringen kører allerede", 409)
+        self.hass.async_create_background_task(self.jb.konverter(bool(obj.get("slet", True))), "jukebox_konverter")
+        return self.json({"ok": True})
+
+
 class MigView(_View):
     url = "/api/jukebox/mig"
     name = "api:jukebox:mig"
@@ -697,7 +751,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         # HTTP-ruter kan ikke fjernes igen, så de registreres kun én gang pr. opstart.
         await hass.http.async_register_static_paths([StaticPathConfig(APP_URL, str(WWW), False)])
         for view in (BibliotekView(hass, jb), StatusView(hass, jb), IndstillingerView(hass, jb), ScanView(hass, jb),
-                     AfspilView(hass, jb), LydView(hass, jb), CoverView(jb), PlaylisterView(hass, jb), MigView(hass, jb), OpdateringView(hass, jb),
+                     AfspilView(hass, jb), LydView(hass, jb), CoverView(jb), PlaylisterView(hass, jb), MigView(hass, jb), OpdateringView(hass, jb), KonverterView(hass, jb),
                      AppRedirectView(), *cast_mod.views(hass, jb, styring, _View)):
             hass.http.register_view(view)
 

@@ -218,7 +218,7 @@
 <script>
 (function(){
   "use strict";
-  const VERSION = "1.4.0";
+  const VERSION = "1.5.0";
   const $ = id => document.getElementById(id);
   const ls = { get(k,d){ try{ const v=localStorage.getItem(k); return v==null?d:JSON.parse(v); }catch(e){ return d; } }, set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} } };
   function el(tag, attrs, ...kids){
@@ -344,6 +344,9 @@
       el("button",{class:"btn lille",type:"button",onclick:()=>aabnIndst()},"Sådan gør du")));
     else if(status.status&&status.status.fejl) ud.push(el("div",{class:"banner"},el("h3",null,"⚠️ Problem med musikmappen"),el("p",null,status.status.fejl)));
     const s=(status&&status.status)||{};
+    const kv=status.konvertering||{};
+    if(kv.koerer) ud.push(el("div",{class:"banner"},el("h3",null,`🎵 Konverterer til MP3 … ${kv.faerdig} af ${kv.ialt}`),
+      el("div",{class:"progress"},el("i",{style:{width:(kv.ialt? kv.faerdig/kv.ialt*100:0)+"%"}})), kv.aktuel? el("p",null,kv.aktuel):null));
     if(s.scanner) ud.push(el("div",{class:"banner"},el("h3",null,"🔎 Gennemgår NAS'en …"),el("p",null,"Første gang kan det tage et par minutter.")));
     else if(s.tags && s.tagsIalt) ud.push(el("div",{class:"banner"},el("h3",null,`🏷️ Læser kunstner og titler … ${s.tagsFaerdig} af ${s.tagsIalt}`),
       el("div",{class:"progress"},el("i",{style:{width:(s.tagsFaerdig/s.tagsIalt*100)+"%"}})),el("p",null,"Du kan godt bruge appen og spille musik imens.")));
@@ -873,6 +876,40 @@
               toast("Gemt – gennemgår NAS'en …"); lukDialog(); setTimeout(opdater,1500); }catch(e){ toast(e.message||"Kunne ikke gemme"); } }},"Gem"),
           el("button",{class:"btn lille",type:"button",onclick:async()=>{ await post("/api/jukebox/scan",{coversIgen:true}); toast("Leder efter covers igen …"); lukDialog(); setTimeout(opdater,1500); }},"🖼️ Søg manglende covers igen")));
     }
+    if(s.admin){
+      const kboks=el("div",null,el("p",{class:"muted"},"Tjekker filerne …"));
+      indhold.push(el("h3",null,"🎵 Konverter til MP3"), kboks);
+      (async()=>{
+        try{
+          const r=await api("/api/jukebox/konverter"); const k=await r.json(); kboks.innerHTML="";
+          const st=k.status||{};
+          if(st.koerer){
+            kboks.append(el("p",{class:"muted"},`Konverterer … ${st.faerdig} af ${st.ialt} (${st.ok} færdige)`), el("div",{class:"progress"},el("i",{style:{width:(st.ialt?st.faerdig/st.ialt*100:0)+"%"}})),
+              st.aktuel? el("p",{class:"muted"},st.aktuel):null,
+              el("button",{class:"btn lille",type:"button",onclick:async()=>{ await post("/api/jukebox/konverter",{handling:"stop"}); toast("Stopper efter den fil der er i gang"); lukDialog(); }},"⏹ Stop"));
+            return;
+          }
+          if(st.slut){
+            kboks.append(el("p",{class:"muted"},`Sidste gang: ${st.ok} filer konverteret`+(st.fejl&&st.fejl.length? `, ${st.fejl.length} kunne ikke (originalerne er bevaret):`:"." )));
+            if(st.fejl&&st.fejl.length) kboks.append(el("ul",{style:{margin:"4px 0",paddingLeft:"20px",color:"var(--muted)",fontSize:"13px",maxHeight:"160px",overflowY:"auto"}}, st.fejl.slice(0,100).map(f=>el("li",null,(f.fil? f.fil+": ":"")+f.fejl))));
+          }
+          if(!k.ffmpeg){ kboks.append(el("p",{class:"muted"},"ffmpeg findes ikke i Home Assistant, så der kan ikke konverteres.")); return; }
+          if(!k.antal){ kboks.append(el("p",{class:"muted"},"✅ Alle filer er MP3.")); return; }
+          const fmt=Object.entries(k.format).sort((a,b)=>b[1]-a[1]).map(([f,n])=>f+": "+n).join(" · ");
+          const gb=k.str>1e9? (k.str/1e9).toFixed(1).replace(".",",")+" GB" : Math.round(k.str/1e6)+" MB";
+          const slet=el("input",{type:"checkbox"}); slet.checked=true;
+          kboks.append(el("p",{class:"muted"},antal(k.antal,"fil er","filer er")+" ikke MP3 ("+fmt+", "+gb+")."),
+            el("label",{class:"tjek"},slet,"Slet den gamle fil, når MP3'en er lavet og tjekket"),
+            el("p",{class:"muted"},"MP3'en laves i højeste kvalitet med titel, kunstner og cover. Originalen slettes kun, hvis den nye fil virker og er lige så lang. Filer der fejler, bliver liggende."),
+            el("button",{class:"btn primaer lille",type:"button",onclick:async()=>{
+              const tekst = slet.checked? `Konverter ${k.antal} filer til MP3 og SLET de gamle filer (${fmt}) på NAS'en?\n\nDet kan ikke fortrydes.` : `Konverter ${k.antal} filer til MP3? De gamle filer bliver liggende.`;
+              if(!confirm(tekst)) return;
+              try{ const r=await post("/api/jukebox/konverter",{handling:"start",slet:slet.checked}); if(!r.ok) throw new Error((await r.json()).message);
+                toast("Konverteringen er startet – du kan følge den på forsiden"); lukDialog(); setTimeout(opdater,1500); }catch(e){ toast(e.message||"Kunne ikke starte"); }
+            }},"🎵 Konverter "+antal(k.antal,"fil","filer")+" til MP3"));
+        }catch(e){ kboks.innerHTML=""; kboks.append(el("p",{class:"muted"},"Kunne ikke tjekke filerne.")); }
+      })();
+    }
     indhold.push(el("h3",null,"📱 På telefonen"),el("p",{class:"muted"},"Åbn ",el("code",null,location.origin+"/jukebox-start")," i Safari → Del → Føj til hjemmeskærm. Musikken spiller videre med skærmen slukket."));
     indhold.push(el("p",{class:"muted",style:{marginTop:"16px"}},"Jukebox "+VERSION+(s.version&&s.version!==VERSION?" (serveren: "+s.version+")":"")+(mig?" · logget ind som "+mig.navn:"")));
     dialog("Indstillinger", ...indhold);
@@ -1073,7 +1110,7 @@
       $("syncBar").dataset.login="";
       await Promise.all([hentStatus(), hentMig()]);
       const s0=(status&&status.status)||{};
-      travlt = !!(s0.scanner||s0.tags||s0.covers);
+      travlt = !!(s0.scanner||s0.tags||s0.covers||(status.konvertering&&status.konvertering.koerer));
       // Mens tags og covers læses, ændrer listen sig hele tiden – hent den højst hvert halve minut
       if(!travlt || Date.now()-sidstBib>30000 || !bib){ sidstBib=Date.now(); if(!(await hentBib())) renderBannere(); }
       else renderBannere();
