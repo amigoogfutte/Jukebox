@@ -83,6 +83,18 @@
   .kort .spilknap{ position:absolute; right:8px; bottom:8px; width:38px; height:38px; border-radius:50%; border:0; background:var(--acc); color:#1a0710; font-size:15px; cursor:pointer; opacity:0; transition:opacity .15s; box-shadow:0 3px 10px rgba(0,0,0,.5); }
   .kort:hover .spilknap{ opacity:1; }
   @media (hover:none){ .kort .spilknap{ display:none; } }
+  .vaelg{ position:absolute; top:7px; left:7px; z-index:2; width:30px; height:30px; border-radius:50%; border:2px solid rgba(255,255,255,.85); background:rgba(0,0,0,.45); color:#1a0710; font-size:16px; font-weight:800; cursor:pointer; display:flex; align-items:center; justify-content:center; padding:0; }
+  .vaelg.on{ background:var(--acc); border-color:var(--acc); }
+  .kort.valgt .cover{ outline:3px solid var(--acc); outline-offset:2px; }
+  .nr .vaelg{ position:static; flex:none; border-color:var(--muted); background:none; width:26px; height:26px; font-size:14px; }
+  .nr .vaelg.on{ background:var(--acc); border-color:var(--acc); }
+  .nr.valgt{ background:rgba(255,79,154,.10); }
+  #valgbar{ position:fixed; left:8px; right:8px; bottom:calc(10px + var(--bund)); z-index:55; max-width:720px; margin:0 auto; background:var(--acc); color:#1a0710; border-radius:14px; padding:10px 12px; display:flex; gap:8px; align-items:center; box-shadow:0 8px 24px rgba(0,0,0,.55); flex-wrap:wrap; }
+  body.harmini #valgbar{ bottom:calc(80px + var(--bund)); }
+  #valgbar .vt{ flex:1; font-weight:700; min-width:120px; } #valgbar .vt span{ display:block; font-weight:500; font-size:12px; }
+  #valgbar button{ border:0; border-radius:10px; padding:8px 12px; font-weight:700; cursor:pointer; background:#1a0710; color:#fff; }
+  #valgbar button.lys{ background:rgba(0,0,0,.15); color:#1a0710; }
+  body.harvalg{ padding-bottom:calc(160px + var(--bund)); }
   .tom{ padding:40px 20px; text-align:center; color:var(--muted); }
   .sortering{ display:flex; gap:8px; align-items:center; padding:10px 14px 0; flex-wrap:wrap; }
   .sortering h1{ font-size:20px; margin:0 auto 0 0; }
@@ -194,6 +206,7 @@
 <div id="syncBar" class="hidden"></div>
 <main id="main"></main>
 
+<div id="valgbar" class="hidden"></div>
 <div id="mini" class="hidden"></div>
 <div id="spiller" class="hidden"></div>
 <div id="dialog" class="dialog hidden"></div>
@@ -202,7 +215,7 @@
 <script>
 (function(){
   "use strict";
-  const VERSION = "1.0.0";
+  const VERSION = "1.1.0";
   const $ = id => document.getElementById(id);
   const ls = { get(k,d){ try{ const v=localStorage.getItem(k); return v==null?d:JSON.parse(v); }catch(e){ return d; } }, set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} } };
   function el(tag, attrs, ...kids){
@@ -276,10 +289,15 @@
   // ================= VISNING =================
   let rute={v:"hjem"}, q="", sort=ls.get("jb_sort","navn");
   function gaaTil(h){ if(location.hash!==h){ history.pushState(null,"",h||location.pathname); } route(); }
-  function mappeKort(m){
+  function vaelgKnap(noegle){
+    const on=valgte.has(noegle);
+    return el("button",{class:"vaelg"+(on?" on":""),type:"button","aria-label":"Vælg","aria-pressed":String(on),onclick:e=>{ e.stopPropagation(); skiftValg(noegle, e.currentTarget); }}, on?"✓":"");
+  }
+  function mappeKort(m, valgbar){
     const ialt=alleNumre(m.id).length;
     const under = m.u.length && !m.n.length ? m.u.length+(m.u.length===1?" mappe":" mapper") : (mappeKunstner(m) || antal(ialt,"nummer","numre"));
-    return el("div",{class:"kort",onclick:()=>gaaTil("#m/"+m.id)}, mappeCoverEl(m),
+    const cov=mappeCoverEl(m); if(valgbar) cov.append(vaelgKnap("m:"+m.id));
+    return el("div",{class:"kort"+(valgbar&&valgte.has("m:"+m.id)?" valgt":""),"data-v":valgbar?"m:"+m.id:null,onclick:()=>gaaTil("#m/"+m.id)}, cov,
       el("button",{class:"spilknap",type:"button","aria-label":"Afspil",onclick:e=>{ e.stopPropagation(); spilListe(alleNumre(m.id),0,{navn:m.navn,mid:m.id}); }},"▶"),
       el("div",{class:"titel"},m.navn), el("div",{class:"under"},under));
   }
@@ -300,7 +318,8 @@
     const o=opt||{};
     const visNr = o.visNr ? (n.n||n.fn||idx+1) : null;
     const under=[]; if(o.visKunstner!==false && (n.a)) under.push(n.a); if(o.visAlbum) under.push(n.al || (M[n.m]&&M[n.m].navn));
-    const r=el("div",{class:"nr"+(spilNid()===nid?" spiller":""),"data-n":nid,onclick:()=>spilListe(liste,idx,kontekst)},
+    const r=el("div",{class:"nr"+(spilNid()===nid?" spiller":"")+(o.valgbar&&valgte.has("n:"+nid)?" valgt":""),"data-n":nid,"data-v":o.valgbar?"n:"+nid:null,onclick:()=>spilListe(liste,idx,kontekst)},
+      o.valgbar? vaelgKnap("n:"+nid) : null,
       o.visNr? el("span",{class:"nn"},visNr) : el("div",{class:"mini"}, (()=>{ const c=nummerCover(nid); if(!c) return el("div",{style:{width:"100%",height:"100%",background:farve(n.t)}}); const im=el("img",{src:coverUrl(c),loading:"lazy",alt:""}); return im; })()),
       el("div",{class:"nt"},el("div",null,n.t), under.length? el("div",{class:"a"},under.join(" · ")):null),
       el("span",{class:"d"},n.s? tid(n.s):""),
@@ -389,15 +408,20 @@
   }
   function visSoeg(m){
     const ord=fold(q).split(/\s+/).filter(Boolean);
-    const mapper=bib.mapper.filter(x=>x.id!==bib.rod && ord.every(o=>x._s.includes(o))).slice(0,60);
+    const mapper=bib.mapper.filter(x=>x.id!==bib.rod && ord.every(o=>(x._k||x._s).includes(o))).sort((a,b)=>a.navn.localeCompare(b.navn,"da",{numeric:true})).slice(0,200);
     const numre=bib.numre.filter(n=>ord.every(o=>n._s.includes(o))).slice(0,400).map(n=>n.id);
     m.append(el("div",{class:"sortering"},el("h1",null,`Søgning: “${q}”`)));
     if(!mapper.length && !numre.length){ m.append(el("div",{class:"tom"},"Ingen mapper eller sange matcher.")); return; }
-    if(mapper.length){ m.append(el("div",{class:"overskrift"},"Mapper og album")); m.append(el("div",{class:"rul"},mapper.map(mappeKort))); }
-    if(numre.length){
-      m.append(el("div",{class:"overskrift"},el("span",null,"Sange ("+numre.length+(numre.length===400?"+":"")+")"),
-        el("button",{class:"btn lille",type:"button",onclick:()=>spilListe(numre,0,{navn:"Søgning: "+q})},"▶ Afspil alle")));
-      m.append(el("div",{class:"numre"},numre.map((i,x)=>nummerRaekke(i,x,numre,{navn:"Søgning: "+q},{visAlbum:true}))));
+    m.append(el("p",{class:"muted",style:{margin:"4px 14px 0"}},"Tip: sæt flueben ved de album og sange du vil have, og føj dem samlet til en playliste."));
+    const alleValgt=liste=>liste.length && liste.every(k=>valgte.has(k));
+    const vaelgAlle=liste=>el("button",{class:"btn lille",type:"button",onclick:()=>{ const fra=alleValgt(liste); liste.forEach(k=>fra? valgte.delete(k) : valgte.add(k)); render(); tegnValgBar(); }}, alleValgt(liste)? "Fravælg alle" : "☑ Vælg alle");
+    if(mapper.length){ const ks=mapper.map(x=>"m:"+x.id);
+      m.append(el("div",{class:"overskrift"},el("span",null,"💿 Album og mapper ("+mapper.length+")"), vaelgAlle(ks)));
+      m.append(el("div",{class:"gitter"},mapper.map(x=>mappeKort(x,true)))); }
+    if(numre.length){ const ks=numre.map(i=>"n:"+i);
+      m.append(el("div",{class:"overskrift"},el("span",null,"🎵 Sange ("+numre.length+(numre.length===400?"+":"")+")"),
+        el("span",{style:{display:"flex",gap:"8px"}}, vaelgAlle(ks), el("button",{class:"btn lille",type:"button",onclick:()=>spilListe(numre,0,{navn:"Søgning: "+q})},"▶ Afspil alle"))));
+      m.append(el("div",{class:"numre"},numre.map((i,x)=>nummerRaekke(i,x,numre,{navn:"Søgning: "+q},{visAlbum:true,valgbar:true}))));
     }
   }
   function stiEl(mid){
@@ -480,20 +504,48 @@
       valg("➕","Føj til køen",()=>{ tilfoejKoe(ids); lukDialog(); }),
       valg("🎶","Føj til playliste …",()=>vaelgPlayliste(ids)));
   }
-  function vaelgPlayliste(ids){
+  // ---------- flere valgt på én gang (fra søgningen) ----------
+  const valgte=new Set();
+  function valgteNumre(){
+    const ud=[], set=new Set();
+    for(const k of valgte){ const [t,id]=[k.slice(0,1),k.slice(2)]; for(const n of (t==="m"? alleNumre(id) : [id])) if(N[n] && !set.has(n)){ set.add(n); ud.push(n); } }
+    return ud;
+  }
+  function skiftValg(k, knap){
+    if(valgte.has(k)) valgte.delete(k); else valgte.add(k);
+    const on=valgte.has(k);
+    if(knap){ knap.classList.toggle("on",on); knap.textContent=on?"✓":""; const r=knap.closest("[data-v]"); if(r) r.classList.toggle("valgt",on); }
+    tegnValgBar();
+  }
+  function rydValg(){ valgte.clear(); document.querySelectorAll("[data-v].valgt").forEach(r=>r.classList.remove("valgt")); document.querySelectorAll(".vaelg.on").forEach(b=>{ b.classList.remove("on"); b.textContent=""; }); tegnValgBar(); }
+  function tegnValgBar(){
+    const b=$("valgbar");
+    document.body.classList.toggle("harvalg", valgte.size>0);
+    if(!valgte.size){ b.classList.add("hidden"); return; }
+    let al=0, so=0; for(const k of valgte) k[0]==="m"? al++ : so++;
+    const ids=valgteNumre();
+    const dele=[]; if(al) dele.push(antal(al,"album","album")); if(so) dele.push(antal(so,"sang","sange"));
+    b.innerHTML=""; b.classList.remove("hidden");
+    b.append(el("div",{class:"vt"},dele.join(" + ")+" valgt", el("span",null,antal(ids.length,"nummer","numre")+" i alt")),
+      el("button",{type:"button",onclick:()=>vaelgPlayliste(ids, rydValg)},"🎶 Føj til playliste"),
+      el("button",{class:"lys",type:"button",onclick:()=>{ spilListe(ids,0,{navn:"Valgte"}); }},"▶ Afspil"),
+      el("button",{class:"lys",type:"button","aria-label":"Ryd valg",onclick:rydValg},"✕"));
+  }
+  function vaelgPlayliste(ids, efter){
     const egne=playlister.filter(p=>mig && (p.ejer===mig.id || (p.delt&&p.alleMaa)));
     dialog("Føj "+(ids.length===1?"sangen":ids.length+" numre")+" til …",
-      valg("＋","Ny playliste",()=>nyPlayliste(ids)),
+      valg("＋","Ny playliste …",()=>nyPlayliste(ids, efter),"Opret den nu og læg "+(ids.length===1?"sangen":"dem")+" i"),
       ...egne.map(p=>valg("🎶",p.navn,async()=>{
         try{ const r=await post("/api/jukebox/playlister",{handling:"tilfoej",id:p.id,numre:ids}); if(!r.ok) throw new Error((await r.json()).message);
-          toast("Føjet til “"+p.navn+"”"); lukDialog(); hentPl(); }catch(e){ toast(e.message||"Kunne ikke gemme"); }
+          const j=await r.json(); const nye=j.tilfoejet!=null? j.tilfoejet : ids.length;
+          toast(nye? antal(nye,"nummer","numre")+" føjet til “"+p.navn+"”" : "Alt var allerede på “"+p.navn+"”"); lukDialog(); if(efter) efter(); hentPl(); }catch(e){ toast(e.message||"Kunne ikke gemme"); }
       }, (p.numre||[]).length+" numre")));
   }
-  function nyPlayliste(ids){
+  function nyPlayliste(ids, efter){
     const inp=el("input",{type:"text",placeholder:"Navn på playlisten",maxlength:"80"});
     const gem=async()=>{
       try{ const r=await post("/api/jukebox/playlister",{handling:"gem",navn:inp.value.trim()||"Ny playliste",numre:ids||[]}); const j=await r.json(); if(!r.ok) throw new Error(j.message);
-        lukDialog(); await hentPl(); toast(ids&&ids.length? "Playlisten er lavet":"Playlisten er lavet – tilføj sange med ⋯"); if(!ids) gaaTil("#p/"+j.id); }catch(e){ toast(e.message||"Kunne ikke gemme"); }
+        lukDialog(); if(efter) efter(); await hentPl(); toast(ids&&ids.length? "“"+j.navn+"” er lavet med "+antal(ids.length,"nummer","numre") : "Playlisten er lavet – tilføj sange med ⋯"); if(!ids) gaaTil("#p/"+j.id); }catch(e){ toast(e.message||"Kunne ikke gemme"); }
     };
     inp.addEventListener("keydown",e=>{ if(e.key==="Enter") gem(); });
     dialog("Ny playliste", el("div",{class:"felt"},inp,el("button",{class:"btn primaer",type:"button",onclick:gem},"Gem")));
@@ -793,7 +845,7 @@
     render();
   }
   window.addEventListener("popstate", route);
-  function rydSoeg(){ $("soeg").value=""; q=""; $("ryd").classList.add("hidden"); if($("forslag")) $("forslag").classList.add("hidden"); }
+  function rydSoeg(){ if(q) rydValg(); $("soeg").value=""; q=""; $("ryd").classList.add("hidden"); if($("forslag")) $("forslag").classList.add("hidden"); }
   $("logo").onclick=()=>{ rydSoeg(); gaaTil(""); window.scrollTo(0,0); };
   $("indstKnap").onclick=()=>aabnIndst();
   // ---------- søgeforslag mens man skriver ----------
@@ -830,7 +882,7 @@
     box.classList.remove("hidden");
   }
   function lukForslag(){ $("forslag").classList.add("hidden"); fValg=-1; }
-  function udfoerSoeg(){ lukForslag(); q=$("soeg").value.trim(); $("ryd").classList.toggle("hidden",!q); $("soeg").blur(); render(); }
+  function udfoerSoeg(){ lukForslag(); if(q!==$("soeg").value.trim()) rydValg(); q=$("soeg").value.trim(); $("ryd").classList.toggle("hidden",!q); $("soeg").blur(); render(); }
   function flytValg(d){
     const rk=[...$("forslag").querySelectorAll(".fv")]; if(!rk.length) return;
     fValg=(fValg+d+rk.length)%rk.length; rk.forEach((r,i)=>r.classList.toggle("valgt",i===fValg)); rk[fValg].scrollIntoView({block:"nearest"});

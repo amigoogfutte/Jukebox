@@ -456,9 +456,12 @@ class Jukebox:
                 self.playlister.pop(pid, None)
                 ud = {"ok": True}
             elif h == "tilfoej":
-                p["numre"] = (p.get("numre") or []) + (numre or [])
+                # Sange der allerede er på playlisten, kommer ikke på to gange
+                har = set(p.get("numre") or [])
+                nye = [n for n in dict.fromkeys(numre or []) if n not in har]
+                p["numre"] = (p.get("numre") or []) + nye
                 p["t"] = int(time.time() * 1000)
-                ud = p
+                ud = dict(p, tilfoejet=len(nye))
             elif h == "gem":
                 if p is None:
                     pid = "p" + secrets.token_hex(6)[:11]
