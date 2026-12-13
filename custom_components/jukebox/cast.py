@@ -6,6 +6,7 @@ Køen ligger her på serveren, så musikken fortsætter med næste nummer, selvo
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 from datetime import datetime
@@ -94,22 +95,39 @@ class CastStyring:
         s["start"] = time.time()
         s["nid"] = nid
         data = {"entity_id": eid, "media_content_id": f"/api/jukebox/lyd/{nid}", "media_content_type": mime}
-        ent = er.async_get(self.hass).async_get(eid)
-        if ent is not None and ent.platform == "cast":
-            data["extra"] = extra
-        await self.hass.services.async_call("media_player", "play_media", data, blocking=True)
+        reg = er.async_get(self.hass)
 
-    async def afspil(self, eid: str, koe: list[str], i: int, start: float, gentag: str, uid: str) -> str | None:
-        if eid not in {x["id"] for x in enheder(self.hass)}:
+        async def paa(maal: str) -> None:
+            d = dict(data, entity_id=maal)
+            ent = reg.async_get(maal)
+            if ent is not None and ent.platform == "cast":
+                d["extra"] = extra
+            await self.hass.services.async_call("media_player", "play_media", d, blocking=True)
+
+        # Alle valgte højttalere startes på samme tid. Fejler en af de andre, spiller resten videre.
+        res = await asyncio.gather(paa(eid), *(paa(m) for m in s.get("med") or []), return_exceptions=True)
+        if isinstance(res[0], Exception):
+            raise res[0]
+        for m, r in zip(s.get("med") or [], res[1:]):
+            if isinstance(r, Exception):
+                _LOGGER.warning("Jukebox: %s svarede ikke: %s", m, r)
+
+    async def afspil(self, eid: str, koe: list[str], i: int, start: float, gentag: str, uid: str,
+                     med: list[str] | None = None) -> str | None:
+        kendte = {x["id"] for x in enheder(self.hass)}
+        if eid not in kendte:
             return "Højttaleren er ikke tændt eller findes ikke"
+        med = [m for m in dict.fromkeys(med or []) if m in kendte and m != eid][:10]
         koe = [n for n in koe if n in self.jb.filer][:3000]
         if not koe:
             return "Der er ikke noget at spille"
         i = max(0, min(int(i or 0), len(koe) - 1))
-        gl = self.sessioner.pop(eid, None)
-        if gl and gl.get("unsub"):
-            gl["unsub"]()
-        s = {"uid": uid, "koe": koe, "i": i, "gentag": gentag if gentag in ("ingen", "alle", "en") else "ingen", "start": time.time()}
+        # En højttaler kan kun være med ét sted ad gangen
+        for andet, gs in list(self.sessioner.items()):
+            if andet == eid or andet in med or eid in (gs.get("med") or []) or set(med) & set(gs.get("med") or []):
+                self._slut(andet)
+        s = {"uid": uid, "koe": koe, "i": i, "gentag": gentag if gentag in ("ingen", "alle", "en") else "ingen",
+             "start": time.time(), "med": med}
         self.sessioner[eid] = s
         s["unsub"] = async_track_state_change_event(self.hass, [eid], self._aendring)
         await self._spil(eid, start)
@@ -186,7 +204,9 @@ class CastStyring:
         if s is None and eid not in {x["id"] for x in enheder(self.hass)}:
             raise KeyError(eid)
         kald = None
-        data: dict = {"entity_id": eid}
+        # Pause, afspil, stop og spol gælder alle højttalerne i sessionen. Lydstyrke kun den ene.
+        alle = [eid, *((s or {}).get("med") or [])]
+        data: dict = {"entity_id": alle if handling in ("pause", "play", "stop", "seek") else eid}
         if handling == "pause":
             kald = "media_pause"
         elif handling == "play":
@@ -237,6 +257,12 @@ class CastStyring:
             return {"aktiv": False}
         a = st.attributes
         ud = {"aktiv": bool(s), "state": st.state, "vol": a.get("volume_level"), "navn": a.get("friendly_name") or eid}
+        if s and s.get("med"):
+            ud["med"] = []
+            for m in s["med"]:
+                ms = self.hass.states.get(m)
+                ud["med"].append({"id": m, "navn": (ms.attributes.get("friendly_name") if ms else None) or m,
+                                  "vol": ms.attributes.get("volume_level") if ms else None, "state": ms.state if ms else "unavailable"})
         if s:
             vores = (s.get("nid") or "-") in (a.get("media_content_id") or "")
             ud.update(koe=s["koe"], i=s["i"], nid=s.get("nid"), gentag=s["gentag"], faerdig=bool(s.get("faerdig")),
@@ -268,8 +294,10 @@ def views(hass: HomeAssistant, jb, styring: CastStyring, base_view):
             if not isinstance(obj, dict) or not isinstance(obj.get("enhed"), str) or not isinstance(obj.get("koe"), list):
                 return self.json_message("Forkert indhold", 400)
             try:
+                med = obj.get("med") if isinstance(obj.get("med"), list) else []
                 fejl = await styring.afspil(obj["enhed"], obj["koe"], obj.get("i") or 0, float(obj.get("start") or 0),
-                                            obj.get("gentag") or "ingen", request["hass_user"].id)
+                                            obj.get("gentag") or "ingen", request["hass_user"].id,
+                                            [m for m in med if isinstance(m, str) and m.startswith("media_player.")])
             except Exception as err:  # noqa: BLE001
                 _LOGGER.warning("Jukebox: kunne ikke afspille på højttaler: %s", err)
                 return self.json_message(f"Højttaleren svarede ikke: {err}", 502)

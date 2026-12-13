@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.4.0",
+    "nyt": [
+      "Vælg flere højttalere på én gang – musikken spiller på dem alle",
+      "Lydstyrke for hver højttaler i afspilleren"
+    ]
+  },
+  {
     "version": "1.3.0",
     "nyt": [
       "🔊-knap øverst og i minispilleren – vælg Chromecast, Google-højttaler eller gruppe",

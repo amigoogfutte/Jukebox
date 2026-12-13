@@ -218,7 +218,7 @@
 <script>
 (function(){
   "use strict";
-  const VERSION = "1.3.0";
+  const VERSION = "1.4.0";
   const $ = id => document.getElementById(id);
   const ls = { get(k,d){ try{ const v=localStorage.getItem(k); return v==null?d:JSON.parse(v); }catch(e){ return d; } }, set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} } };
   function el(tag, attrs, ...kids){
@@ -614,7 +614,7 @@
     tegnAlt();
     if(udgang){
       try{
-        const r=await post(ny? "/api/jukebox/cast/afspil" : "/api/jukebox/cast/styr", ny? {enhed:udgang.id,koe:sp.koe,i:sp.i,start:start||0,gentag:sp.gentag} : {enhed:udgang.id,handling:"spring",vaerdi:sp.i});
+        const r=await post(ny? "/api/jukebox/cast/afspil" : "/api/jukebox/cast/styr", ny? {enhed:udgang.id,med:(udgang.med||[]).map(m=>m.id),koe:sp.koe,i:sp.i,start:start||0,gentag:sp.gentag} : {enhed:udgang.id,handling:"spring",vaerdi:sp.i});
         const j=await r.json(); if(!r.ok) throw new Error(j.message); castSt=j; j._t=Date.now(); tegnAlt(); planCast(1500);
       }catch(e){ toast(e.message||"Højttaleren svarede ikke"); }
       return;
@@ -694,7 +694,7 @@
     try{
       const r=await api("/api/jukebox/cast/status?enhed="+encodeURIComponent(udgang.id)); const j=await r.json(); const gl=castSt; castSt=j; j._t=Date.now();
       if(j.aktiv && j.koe){ const nyt = j.i!==sp.i || j.koe.length!==sp.koe.length; sp.koe=j.koe; sp.i=j.i; sp.gentag=j.gentag||sp.gentag; if(nyt){ gemSp(); } }
-      const noegle=x=>x? [x.state,x.i,x.aktiv,(x.koe||[]).length,x.vol,x.gentag].join("|") : "";
+      const noegle=x=>x? [x.state,x.i,x.aktiv,(x.koe||[]).length,x.vol,x.gentag,(x.med||[]).map(m=>m.vol).join(",")].join("|") : "";
       if(noegle(gl)!==noegle(j)) tegnAlt(); else tegnTid();
     }catch(e){}
     planCast(!$("spiller").classList.contains("hidden")||!document.hidden? 2000 : 15000);
@@ -704,30 +704,54 @@
       castSt=j; j._t=Date.now(); if(j.koe){ sp.koe=j.koe; sp.i=j.i; gemSp(); } tegnAlt(); planCast(1200); }
     catch(e){ toast(e.message||"Højttaleren svarede ikke"); }
   }
+  // Vælg én eller flere højttalere (eller denne enhed)
   async function vaelgUdgang(efter){
     if(typeof efter!=="function") efter=null;
+    const valgt=new Set(udgang? [udgang.id,...(udgang.med||[]).map(m=>m.id)] : []);
+    let enheder=[];
     const liste=el("div",null,el("div",{class:"muted"},"Henter højttalere …"));
-    dialog("🔊 Afspil på", valg("📱","Denne enhed",()=>skiftUdgang(null,efter),"Telefonen eller computeren her",!udgang), liste);
-    try{ const r=await api("/api/jukebox/hoejttalere"); const j=await r.json(); liste.innerHTML="";
-      if(!j.enheder.length) liste.append(el("p",{class:"muted"},"Home Assistant kender ingen Chromecasts eller højttalere, der er tændt lige nu."));
-      for(const e of j.enheder) liste.append(valg(e.type==="tv"?"📺":"🔊", e.navn, ()=>skiftUdgang(e,efter), {playing:"Spiller",paused:"På pause",idle:"Klar",off:"Slukket",on:"Tændt"}[e.state]||e.state, udgang&&udgang.id===e.id));
-    }catch(e){ liste.innerHTML=""; liste.append(el("p",{class:"muted"},"Kunne ikke hente højttalerne.")); }
+    const knap=el("button",{class:"btn primaer",type:"button",disabled:true},"Vælg højttalere");
+    const hint=el("p",{class:"muted hidden"},"Flere Chromecasts startes samtidig, men kan glide lidt fra hinanden. En højttalergruppe fra Google Home-appen spiller helt i takt.");
+    function tegn(){
+      liste.innerHTML="";
+      if(!enheder.length){ liste.append(el("p",{class:"muted"},"Home Assistant kender ingen Chromecasts eller højttalere, der er tændt lige nu.")); }
+      for(const e of enheder){
+        const on=valgt.has(e.id);
+        liste.append(el("button",{class:"valg"+(on?" on":""),type:"button",onclick:()=>{ on? valgt.delete(e.id) : valgt.add(e.id); tegn(); }},
+          el("span",{class:"ik"},on?"☑️":"⬜"),
+          el("span",{style:{flex:"1"}},(e.type==="tv"?"📺 ":"🔊 ")+e.navn, el("span",{class:"muted"},{playing:"Spiller",paused:"På pause",idle:"Klar",off:"Slukket",on:"Tændt"}[e.state]||e.state))));
+      }
+      const vl=enheder.filter(e=>valgt.has(e.id));
+      knap.disabled=!vl.length;
+      knap.textContent = !vl.length? "Vælg højttalere" : "▶ Spil på "+(vl.length===1? vl[0].navn : vl.length+" højttalere");
+      hint.classList.toggle("hidden", vl.length<2);
+    }
+    knap.onclick=()=>{
+      const vl=enheder.filter(e=>valgt.has(e.id)); if(!vl.length) return;
+      skiftUdgang({id:vl[0].id, navn: vl.length>1? vl.map(e=>e.navn).join(" + ") : vl[0].navn, med:vl.slice(1).map(e=>({id:e.id,navn:e.navn}))}, efter);
+    };
+    dialog("🔊 Afspil på", valg("📱","Denne enhed",()=>skiftUdgang(null,efter),"Telefonen eller computeren her",!udgang),
+      el("h3",null,"Højttalere – vælg én eller flere"), liste, hint, el("div",{class:"knapper",style:{padding:"12px 0 0"}},knap));
+    try{ const r=await api("/api/jukebox/hoejttalere"); const j=await r.json(); enheder=j.enheder||[]; tegn(); }
+    catch(e){ liste.innerHTML=""; liste.append(el("p",{class:"muted"},"Kunne ikke hente højttalerne.")); }
   }
+  const udgangNoegle = u => u? [u.id,...(u.med||[]).map(m=>m.id)].sort().join(",") : "";
   async function skiftUdgang(e, efter){
     lukDialog();
     const varCast=udgang;
     if(efter){
       // Der er valgt noget bestemt at spille: start det på den valgte højttaler (eller her)
-      if(varCast && (!e || e.id!==varCast.id)){ try{ await post("/api/jukebox/cast/styr",{enhed:varCast.id,handling:"stop"}); }catch(x){} }
+      if(varCast && udgangNoegle(e)!==udgangNoegle(varCast)){ try{ await post("/api/jukebox/cast/styr",{enhed:varCast.id,handling:"stop"}); }catch(x){} }
       if(!varCast && e) lyd.pause();
-      udgang = e? {id:e.id,navn:e.navn} : null; ls.set("jb_udgang",udgang); if(!e || !varCast || e.id!==varCast.id){ castSt=null; clearTimeout(castT); }
+      udgang = e? {id:e.id,navn:e.navn,med:e.med||[]} : null; ls.set("jb_udgang",udgang); castSt=null; clearTimeout(castT);
       if(e) toast("Spiller på "+e.navn);
       efter(); tegnCastKnap(); return;
     }
     const pos = posNu(), spillede = spiller();
-    if(varCast && (!e || e.id!==varCast.id)){ try{ await post("/api/jukebox/cast/styr",{enhed:varCast.id,handling:"stop"}); }catch(x){} }
+    if(varCast && udgangNoegle(e)===udgangNoegle(varCast)) return;
+    if(varCast){ try{ await post("/api/jukebox/cast/styr",{enhed:varCast.id,handling:"stop"}); }catch(x){} }
     if(!varCast) lyd.pause();
-    udgang = e? {id:e.id,navn:e.navn} : null; ls.set("jb_udgang",udgang); castSt=null; clearTimeout(castT);
+    udgang = e? {id:e.id,navn:e.navn,med:e.med||[]} : null; ls.set("jb_udgang",udgang); castSt=null; clearTimeout(castT);
     tegnAlt(); tegnCastKnap();
     if(!spilNid()) return;
     if(udgang){ toast("Spiller på "+udgang.navn); startNummer(pos, true); }
@@ -779,7 +803,10 @@
     sl.addEventListener("input",()=>{ traekker=true; $("spT1").textContent=tid(sl.value); });
     sl.addEventListener("change",()=>{ traekker=false; soeg(+sl.value); });
     const kont=sp.kilde;
-    const vol = udgang? (()=>{ const v=el("input",{type:"range",min:"0",max:"100",value:String(Math.round(((castSt&&castSt.vol)||0)*100))}); v.addEventListener("change",()=>castStyr("vol",v.value/100)); return el("div",{class:"vol"},"🔈",v,"🔊"); })() : null;
+    const volSlider=(id, vaerdi)=>{ const v=el("input",{type:"range",min:"0",max:"100",value:String(Math.round((vaerdi||0)*100))});
+      v.addEventListener("change",()=>{ if(id===udgang.id) castStyr("vol",v.value/100); else post("/api/jukebox/cast/styr",{enhed:id,handling:"vol",vaerdi:v.value/100}).catch(()=>{}); }); return v; };
+    const vol = !udgang? null : !(castSt&&castSt.med&&castSt.med.length)? el("div",{class:"vol"},"🔈",volSlider(udgang.id,castSt&&castSt.vol),"🔊")
+      : el("div",null, [{id:udgang.id,navn:castSt.navn,vol:castSt.vol},...castSt.med].map(m=>el("div",null, el("div",{class:"muted",style:{marginTop:"6px"}},"🔊 "+m.navn), el("div",{class:"vol"},"🔈",volSlider(m.id,m.vol),"🔊"))));
     const koe=el("div",{class:"koe"});
     const vis=sp.koe.slice(sp.i, sp.i+150);
     koe.append(el("h3",null,el("span",null,"Næste i køen"), el("span",{class:"muted"},(sp.koe.length-sp.i-1)+" numre")));
@@ -1064,7 +1091,7 @@
   async function hentAktivHoejttaler(){
     try{ const r=await api("/api/jukebox/hoejttalere"); if(!r.ok) return; const j=await r.json();
       const a=(j.aktive||[]).find(x=>x.aktiv) ;
-      if(a){ udgang={id:a.id,navn:a.navn}; ls.set("jb_udgang",udgang); castSt=a; if(a.koe){ sp.koe=a.koe; sp.i=a.i; gemSp(); } tegnAlt(); planCast(2000); }
+      if(a){ const med=(a.med||[]).map(m=>({id:m.id,navn:m.navn})); udgang={id:a.id,navn:[a.navn,...med.map(m=>m.navn)].join(" + "),med}; ls.set("jb_udgang",udgang); castSt=a; if(a.koe){ sp.koe=a.koe; sp.i=a.i; gemSp(); } tegnAlt(); planCast(2000); }
       else if(udgang){ const fandtes=j.enheder.find(x=>x.id===udgang.id); if(!fandtes){ udgang=null; ls.set("jb_udgang",null); tegnAlt(); } else planCast(500); }
     }catch(e){}
   }

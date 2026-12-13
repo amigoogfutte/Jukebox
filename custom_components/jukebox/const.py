@@ -4,7 +4,7 @@ DOMAIN = "jukebox"
 APP_URL = "/jukebox-app"
 PANEL_URL_PATH = "jukebox"
 STORAGE_DIR = "jukebox"
-VERSION = "1.3.0"
+VERSION = "1.4.0"
 
 # Hvor NAS'en typisk ligger, når den er tilføjet som netværkslager i Home Assistant
 STI_FORSLAG = ["/media/film/Musik", "/media/musik/Musik", "/media/Musik/Musik", "/media/r12/Musik", "/media/nas/Musik", "/media/musik", "/share/musik/Musik"]
