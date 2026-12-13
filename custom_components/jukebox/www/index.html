@@ -218,7 +218,7 @@
 <script>
 (function(){
   "use strict";
-  const VERSION = "1.6.0";
+  const VERSION = "1.7.0";
   const $ = id => document.getElementById(id);
   const ls = { get(k,d){ try{ const v=localStorage.getItem(k); return v==null?d:JSON.parse(v); }catch(e){ return d; } }, set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} } };
   function el(tag, attrs, ...kids){
@@ -480,7 +480,8 @@
       ids.length? el("button",{class:"btn primaer",type:"button",onclick:()=>spilListe(ids,0,kont)},"▶ Afspil") : null,
       ids.length? el("button",{class:"btn",type:"button",onclick:()=>spilListe(ids,0,kont,true)},"🔀 Bland") : null,
       ids.length? el("button",{class:"btn",type:"button",onclick:()=>vaelgUdgang(()=>spilListe(ids,0,kont))},"🔊 Afspil på højttaler") : null,
-      egen? el("button",{class:"btn",type:"button",onclick:()=>plIndst(p)},"✎ Ret") : null));
+      egen? el("button",{class:"btn",type:"button",onclick:()=>plIndst(p)},"✎ Ret") : null,
+      (egen||p.delt)? el("button",{class:"btn",type:"button",onclick:()=>delPlayliste(p)},"📤 Del") : null));
     if(!ids.length){ m.append(el("div",{class:"tom"},"Playlisten er tom. Tryk ⋯ ud for en sang eller mappe og vælg “Føj til playliste”.")); return; }
     m.append(el("div",{class:"numre"}, ids.map((i,x)=>nummerRaekke(i,x,ids,kont,{visAlbum:true,menu:egen? {pl:p, idx:x}: null}))));
   }
@@ -854,11 +855,45 @@
   }
   function tegnAlt(){ tegnMini(); tegnSpiller(); markerSpiller(); if(typeof tegnCastKnap==="function") tegnCastKnap(); }
 
+  // ================= DEL APPEN =================
+  let delBase=null;
+  async function hentDelLink(sti){
+    if(!delBase){ try{ const r=await api("/api/jukebox/link"); delBase=(await r.json()).url; }catch(e){} }
+    return (delBase||location.origin)+sti;
+  }
+  function linkFelt(link, titel, tekst){
+    return el("div",{class:"felt"}, el("input",{type:"text",value:link,readonly:true,onclick:e=>e.target.select()}),
+      el("button",{class:"btn lille",type:"button",onclick:async()=>{ try{ await navigator.clipboard.writeText(link); toast("Linket er kopieret"); }catch(e){ toast("Kunne ikke kopiere – markér linket og kopiér selv"); } }},"Kopiér"),
+      navigator.share? el("button",{class:"btn lille primaer",type:"button",onclick:()=>navigator.share({title:titel,text:tekst,url:link}).catch(()=>{})},"Del") : null);
+  }
+  async function delApp(){
+    const boks=el("div",null,el("p",{class:"muted"},"Henter linket …"));
+    dialog("📤 Del Jukebox", boks);
+    const link=await hentDelLink("/jukebox-start");
+    boks.innerHTML="";
+    boks.append(
+      el("p",null,"Send linket til dem, der skal bruge Jukebox. Det virker både hjemme og ude."),
+      linkFelt(link,"Jukebox","Vores musik – log ind med din Home Assistant-bruger"),
+      el("h3",null,"Det skal de vide"),
+      el("ol",{class:"trin"},
+        el("li",null,"De logger ind med deres egen bruger i Home Assistant. Har de ingen, laver du den under Indstillinger → Personer → Tilføj person (slå “Tillad login” til)."),
+        el("li",null,"På iPhone: åbn linket i Safari → Del → ",el("b",null,"Føj til hjemmeskærm"),". Så ligner det en rigtig app."),
+        el("li",null,"Hver person har sine egne playlister og “senest afspillet”. Playlister kan deles med 📤 Del på playlisten.")));
+    if(!delBase) boks.append(el("p",{class:"muted"},"Home Assistant har ingen adresse udefra, så linket virker kun hjemme på wifi."));
+  }
+  async function delPlayliste(p){
+    if(!p.delt && !(await bekraeft("Del playlisten?","“"+p.navn+"” er kun din. Skal den deles med alle i huset, så linket virker for dem?","Ja, del den"))) return;
+    if(!p.delt && !(await gemPl(p,{delt:true}))) return;
+    const link=await hentDelLink("/jukebox-app/index.html#p/"+p.id);
+    dialog("📤 Del “"+p.navn+"”", el("p",null,"Linket åbner playlisten direkte i Jukebox."), linkFelt(link,p.navn,"Playliste i Jukebox: "+p.navn));
+  }
+
   // ================= INDSTILLINGER =================
   async function aabnIndst(){
     await hentStatus().catch(()=>{});
     const s=status||{}, ss=s.status||{};
     const indhold=[];
+    indhold.push(el("div",{class:"knapper",style:{padding:"0 0 12px"}}, el("button",{class:"btn primaer",type:"button",onclick:delApp},"📤 Del appen")));
     indhold.push(el("div",{class:"statusgrid"},
       el("div",{class:"stat"},el("b",null,(s.numre||0).toLocaleString("da-DK")),"numre"),
       el("div",{class:"stat"},el("b",null,(s.album||0).toLocaleString("da-DK")),"mapper med musik"),

@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.7.0",
+    "nyt": [
+      "📤 Del appen under ⚙️ – kopiér eller send linket direkte fra telefonen",
+      "📤 Del en playliste med et link, der åbner den direkte"
+    ]
+  },
+  {
     "version": "1.6.0",
     "nyt": [
       "Vælger du en sang, der ikke er MP3, spørger appen om den skal laves om – sangen alene eller hele albummet",

@@ -727,6 +727,22 @@ class KonverterView(_View):
         return self.json({"ok": True})
 
 
+class LinkView(_View):
+    """Home Assistants adresse udefra (egen ekstern adresse eller Nabu Casa), til del-linket."""
+
+    url = "/api/jukebox/link"
+    name = "api:jukebox:link"
+
+    async def get(self, request: web.Request) -> web.Response:
+        from homeassistant.helpers.network import NoURLAvailableError, get_url  # noqa: PLC0415
+
+        try:
+            base = get_url(self.hass, allow_internal=False, allow_ip=False)
+        except NoURLAvailableError:
+            base = None
+        return self.json({"url": base})
+
+
 class MigView(_View):
     url = "/api/jukebox/mig"
     name = "api:jukebox:mig"
@@ -761,7 +777,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         # HTTP-ruter kan ikke fjernes igen, så de registreres kun én gang pr. opstart.
         await hass.http.async_register_static_paths([StaticPathConfig(APP_URL, str(WWW), False)])
         for view in (BibliotekView(hass, jb), StatusView(hass, jb), IndstillingerView(hass, jb), ScanView(hass, jb),
-                     AfspilView(hass, jb), LydView(hass, jb), CoverView(jb), PlaylisterView(hass, jb), MigView(hass, jb), OpdateringView(hass, jb), KonverterView(hass, jb),
+                     AfspilView(hass, jb), LydView(hass, jb), CoverView(jb), PlaylisterView(hass, jb), MigView(hass, jb), LinkView(hass, jb), OpdateringView(hass, jb), KonverterView(hass, jb),
                      AppRedirectView(), *cast_mod.views(hass, jb, styring, _View)):
             hass.http.register_view(view)
 
