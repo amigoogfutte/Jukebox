@@ -565,7 +565,8 @@ class StatusView(_View):
         ud = {"version": VERSION, "status": self.jb.status, "numre": len(self.jb.numre), "mapper": len(self.jb.mapper),
               "album": album, "medCover": med_cover, "scannet": self.jb.scannet, "sti": mapper["sti"],
               "stiFindes": mapper["findes"], "udeluk": self.jb.indst.get("udeluk") or [],
-              "netcovers": self.jb.indst.get("netcovers", True), "admin": admin, "etag": self.jb.etag()}
+              "netcovers": self.jb.indst.get("netcovers", True), "admin": admin, "etag": self.jb.etag(),
+              "kanKonvertere": bool(request["hass_user"].is_owner)}
         ud["konvertering"] = self.jb.konv.status
         opd = self.hass.data[DOMAIN].get("opd")
         if opd:
@@ -708,8 +709,9 @@ class KonverterView(_View):
         return self.json(await self.hass.async_add_executor_job(self.jb.konverter_oversigt))
 
     async def post(self, request: web.Request) -> web.Response:
-        if not request["hass_user"].is_admin:
-            return self.json_message("Kun for administratorer", 403)
+        # Kun ejeren af Home Assistant må konvertere (og dermed slette filer på NAS'en)
+        if not request["hass_user"].is_owner:
+            return self.json_message("Kun ejeren af Home Assistant kan konvertere filer", 403)
         obj = await _json(request) or {}
         if obj.get("handling") == "stop":
             self.jb.konv.stop()

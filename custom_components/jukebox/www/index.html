@@ -218,7 +218,7 @@
 <script>
 (function(){
   "use strict";
-  const VERSION = "1.7.0";
+  const VERSION = "1.7.1";
   const $ = id => document.getElementById(id);
   const ls = { get(k,d){ try{ const v=localStorage.getItem(k); return v==null?d:JSON.parse(v); }catch(e){ return d; } }, set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} } };
   function el(tag, attrs, ...kids){
@@ -926,7 +926,7 @@
               toast("Gemt – gennemgår NAS'en …"); lukDialog(); setTimeout(opdater,1500); }catch(e){ toast(e.message||"Kunne ikke gemme"); } }},"Gem"),
           el("button",{class:"btn lille",type:"button",onclick:async()=>{ await post("/api/jukebox/scan",{coversIgen:true}); toast("Leder efter covers igen …"); lukDialog(); setTimeout(opdater,1500); }},"🖼️ Søg manglende covers igen")));
     }
-    if(s.admin){
+    if(s.kanKonvertere){
       const kboks=el("div",null,el("p",{class:"muted"},"Tjekker filerne …"));
       indhold.push(el("h3",null,"🎵 Konverter til MP3"), kboks);
       (async()=>{
@@ -984,7 +984,7 @@
   }
   function vaelgNummer(liste, idx, kont){
     const nid=liste[idx];
-    if(!N[nid] || erMp3(nid) || !(status&&status.admin) || ls.get("jb_spoergIkke",false)){ spilListe(liste,idx,kont); return; }
+    if(!N[nid] || erMp3(nid) || !(status&&status.kanKonvertere) || ls.get("jb_spoergIkke",false)){ spilListe(liste,idx,kont); return; }
     const n=N[nid], e=ext(nid), m=M[n.m];
     const iAlbum=m? m.n.filter(i=>!erMp3(i)) : [nid];
     const kanIkke=KAN_IKKE.includes(e);

@@ -1,5 +1,11 @@
 [
   {
+    "version": "1.7.1",
+    "nyt": [
+      "Kun ejeren af Home Assistant kan konvertere til MP3 – de andre ser ikke knappen"
+    ]
+  },
+  {
     "version": "1.7.0",
     "nyt": [
       "📤 Del appen under ⚙️ – kopiér eller send linket direkte fra telefonen",
